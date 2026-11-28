@@ -92,6 +92,7 @@ Ask your agent to build one (TailApps has an MCP server and a [developer guide](
 | [System Monitor](system-monitor.json) | CPU, GPU, memory and disk for this Mac, as gauges and a breakdown that update every 10 seconds. Mac only, with no script. |
 | [System Controls](system-controls.json) | Sound, microphone, Wi-Fi, Bluetooth, network and power with a native control for every change, using the built-in system controls (no scripts). Mac only. |
 | [Device Status](device-status.json) | This device's battery, connection and basics at a glance, on the Mac and iPhone alike, with no script. |
+| [Battery](battery.json) | Your battery in the menu bar, with its health, cycle count and temperature, your AirPods, mouse and keyboard, and alerts with a sound when it runs low, is charged enough or the charger goes in or out. With Sync to My Devices on, your Mac and iPhone see each other's battery. |
 | [Keep Awake](keep-awake.json) | Keep this Mac (or the iPhone's screen) awake for a while or until you stop, with no script. The Mac lets go by itself when the time is up or TailApps quits. |
 | [On Air](on-air.json) | On air in the menu bar while any app uses your mic or camera, the app in front, time away, and recent calls. It only knows that something listens, never what. Mac only. |
 

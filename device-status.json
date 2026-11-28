@@ -26,8 +26,7 @@
             "when": "$power"
           },
           {
-            "progress": "$power.battery",
-            "max": 100,
+            "progress": "$power.battery | times:0.01",
             "label": "$power.status | map:{charging:'Charging', plugged_in:'Plugged in', battery:'On battery'}",
             "when": "$power.battery"
           },

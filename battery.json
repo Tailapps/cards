@@ -1,0 +1,672 @@
+{
+  "schema": "tailapps/v0",
+  "app": "battery",
+  "name": "Battery",
+  "description": "Your battery in the menu bar with its health, cycles and temperature, your AirPods, mouse and keyboard, and alerts when it's low, charged enough or the charger goes in or out.",
+  "icon": "battery.75percent",
+  "version": 1,
+  "permissions": [
+    "power.read",
+    "bluetooth.read",
+    "notify"
+  ],
+  "state": {
+    "warn_low": {
+      "type": "bool",
+      "default": true
+    },
+    "low_at": {
+      "type": "number",
+      "default": 20
+    },
+    "warn_high": {
+      "type": "bool",
+      "default": false
+    },
+    "high_at": {
+      "type": "number",
+      "default": 80
+    },
+    "warn_plug": {
+      "type": "bool",
+      "default": false
+    },
+    "sound": {
+      "type": "text",
+      "default": "alert"
+    },
+    "warned": {
+      "type": "text",
+      "default": ""
+    },
+    "plug": {
+      "type": "text",
+      "default": ""
+    },
+    "icon": {
+      "type": "text",
+      "default": "battery.75percent"
+    },
+    "gear": {
+      "type": "list",
+      "default": [],
+      "sync": true
+    },
+    "mac": {
+      "type": "object",
+      "default": {},
+      "sync": true
+    },
+    "phone": {
+      "type": "object",
+      "default": {},
+      "sync": true
+    }
+  },
+  "sources": {
+    "power": {
+      "system": "power",
+      "on_change": {
+        "action": "check",
+        "watch": "{$power.battery} {$power.status}"
+      }
+    },
+    "me": {
+      "system": "device"
+    },
+    "bt": {
+      "system": "bluetooth",
+      "every": 120,
+      "platforms": [
+        "macos"
+      ],
+      "on_change": "keep_gear"
+    },
+    "mac_now": {
+      "system": "power",
+      "platforms": [
+        "macos"
+      ],
+      "on_change": {
+        "action": "keep_mac",
+        "watch": "{$mac_now.battery} {$mac_now.status}"
+      }
+    },
+    "phone_now": {
+      "system": "power",
+      "platforms": [
+        "ios"
+      ],
+      "on_change": {
+        "action": "keep_phone",
+        "watch": "{$phone_now.battery} {$phone_now.status}"
+      }
+    }
+  },
+  "actions": {
+    "check": {
+      "steps": [
+        {
+          "if": "$power.has_battery",
+          "then": [
+            {
+              "if": "$power.on_ac",
+              "then": [
+                {
+                  "if": "$plug | map:{off:true, else:false}",
+                  "then": [
+                    {
+                      "if": "$warn_plug",
+                      "then": [
+                        {
+                          "notify": {
+                            "title": "Charger connected",
+                            "body": "Battery at {$power.battery}%"
+                          }
+                        },
+                        {
+                          "if": "$sound | map:{none:false, else:true}",
+                          "then": [
+                            {
+                              "sound": "$sound"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "else": [
+                {
+                  "if": "$plug | map:{on:true, else:false}",
+                  "then": [
+                    {
+                      "if": "$warn_plug",
+                      "then": [
+                        {
+                          "notify": {
+                            "title": "Charger disconnected",
+                            "body": "Battery at {$power.battery}%{$power.time_left | map:{null:'', else:', '}}{$power.time_left | duration}{$power.time_left | map:{null:'', else:' left'}}"
+                          }
+                        },
+                        {
+                          "if": "$sound | map:{none:false, else:true}",
+                          "then": [
+                            {
+                              "sound": "$sound"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "set": {
+                "plug": "$power.on_ac | map:{true:'on', else:'off'}"
+              }
+            },
+            {
+              "if": "$power.battery | times:-1 | add:$low_at | tone:{good:'>=0', else:'bad'} | map:{good:true, else:false}",
+              "then": [
+                {
+                  "if": "$power.on_ac | map:{true:false, else:true}",
+                  "then": [
+                    {
+                      "if": "$warned | map:{low:false, else:true}",
+                      "then": [
+                        {
+                          "if": "$warn_low",
+                          "then": [
+                            {
+                              "notify": {
+                                "title": "Battery low",
+                                "body": "{$power.battery}% left. Time to plug in."
+                              }
+                            },
+                            {
+                              "if": "$sound | map:{none:false, else:true}",
+                              "then": [
+                                {
+                                  "sound": "$sound"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "set": {
+                            "warned": "low"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "else": [
+                {
+                  "if": "$power.battery | times:-1 | add:$high_at | tone:{good:'<=0', else:'bad'} | map:{good:true, else:false}",
+                  "then": [
+                    {
+                      "if": "$power.on_ac",
+                      "then": [
+                        {
+                          "if": "$warned | map:{high:false, else:true}",
+                          "then": [
+                            {
+                              "if": "$warn_high",
+                              "then": [
+                                {
+                                  "notify": {
+                                    "title": "Battery at {$power.battery}%",
+                                    "body": "You can unplug the charger now."
+                                  }
+                                },
+                                {
+                                  "if": "$sound | map:{none:false, else:true}",
+                                  "then": [
+                                    {
+                                      "sound": "$sound"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "set": {
+                                "warned": "high"
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ],
+                  "else": [
+                    {
+                      "set": {
+                        "warned": ""
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "if": "$power.status | map:{charging:true, else:false}",
+              "then": [
+                {
+                  "set": {
+                    "icon": "battery.100percent.bolt"
+                  }
+                }
+              ],
+              "else": [
+                {
+                  "set": {
+                    "icon": "$power.battery | times:0.04 | round | map:{0:'battery.0percent', 1:'battery.25percent', 2:'battery.50percent', 3:'battery.75percent', else:'battery.100percent'}"
+                  }
+                }
+              ]
+            }
+          ],
+          "else": [
+            {
+              "set": {
+                "icon": "powerplug"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "keep_gear": {
+      "steps": [
+        {
+          "set": {
+            "gear": "$args.value.devices | where:{connected:true}"
+          }
+        }
+      ]
+    },
+    "keep_mac": {
+      "steps": [
+        {
+          "set": {
+            "mac": {
+              "battery": "$mac_now.battery",
+              "status": "$mac_now.status",
+              "at": "$now"
+            }
+          }
+        }
+      ]
+    },
+    "keep_phone": {
+      "steps": [
+        {
+          "set": {
+            "phone": {
+              "battery": "$phone_now.battery",
+              "status": "$phone_now.status",
+              "at": "$now"
+            }
+          }
+        }
+      ]
+    },
+    "preview": {
+      "steps": [
+        {
+          "if": "$args.value | map:{none:false, else:true}",
+          "then": [
+            {
+              "sound": "$args.value"
+            }
+          ]
+        }
+      ]
+    },
+    "test": {
+      "steps": [
+        {
+          "notify": {
+            "title": "Battery alerts are on",
+            "body": "Battery at {$power.battery | default:'—'}%"
+          }
+        },
+        {
+          "if": "$sound | map:{none:false, else:true}",
+          "then": [
+            {
+              "sound": "$sound"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "row": [
+              {
+                "stat": "{$power.battery | default:'—'}%",
+                "label": "$power.status | map:{charging:'Charging', plugged_in:'Plugged in', else:'On battery'}",
+                "size": "xl",
+                "tone": "$power.battery | times:-1 | add:$low_at | tone:{bad:'>=0', warn:'>=-20', good:'<-20', else:'neutral'}"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "column": [
+                  {
+                    "text": "{$power.time_left | duration} {$power.charging | map:{true:'to full', else:'left'}}",
+                    "emphasis": "strong",
+                    "when": "$power.time_left | map:{null:false, else:true}"
+                  },
+                  {
+                    "text": "{$power.adapter_watts} W charger",
+                    "size": "s",
+                    "emphasis": "subtle",
+                    "when": "$power.adapter_watts | map:{null:false, else:true}"
+                  }
+                ],
+                "gap": "xs",
+                "align": "end"
+              }
+            ],
+            "align": "center",
+            "when": "$power.has_battery"
+          },
+          {
+            "progress": "$power.battery | times:0.01",
+            "tone": "$power.battery | times:-1 | add:$low_at | tone:{bad:'>=0', warn:'>=-20', good:'<-20', else:'neutral'}",
+            "when": "$power.has_battery"
+          },
+          {
+            "text": "No battery here: running on mains power.",
+            "size": "s",
+            "emphasis": "subtle",
+            "when": "$power.has_battery | map:{true:false, else:true}"
+          },
+          {
+            "section": "Battery health",
+            "collapsible": true,
+            "children": [
+              {
+                "column": [
+                  {
+                    "cell": "Health",
+                    "leading": "heart",
+                    "trailing": {
+                      "text": "{$power.health}%",
+                      "emphasis": "strong"
+                    },
+                    "status": "$power.health | tone:{good:'>=80', warn:'>=60', else:'bad'}",
+                    "when": "$power.health | map:{null:false, else:true}"
+                  },
+                  {
+                    "cell": "Condition",
+                    "leading": "checkmark.seal",
+                    "trailing": {
+                      "badge": "$power.condition | map:{good:'Normal', fair:'Fair', poor:'Poor', service:'Service recommended'}",
+                      "tone": "$power.condition | tone:{good:'good', fair:'warn', else:'bad'}"
+                    },
+                    "when": "$power.condition | map:{null:false, else:true}"
+                  },
+                  {
+                    "cell": "Charge cycles",
+                    "leading": "arrow.triangle.2.circlepath",
+                    "trailing": {
+                      "text": "$power.cycles | number",
+                      "emphasis": "subtle"
+                    },
+                    "when": "$power.cycles | map:{null:false, else:true}"
+                  },
+                  {
+                    "cell": "Temperature",
+                    "leading": "thermometer.medium",
+                    "trailing": {
+                      "text": "{$power.temperature | round:1} °C",
+                      "emphasis": "subtle"
+                    },
+                    "when": "$power.temperature | map:{null:false, else:true}"
+                  },
+                  {
+                    "cell": "Charger",
+                    "leading": "powerplug",
+                    "trailing": {
+                      "text": "{$power.adapter_watts} W",
+                      "emphasis": "subtle"
+                    },
+                    "when": "$power.adapter_watts | map:{null:false, else:true}"
+                  },
+                  {
+                    "cell": "Heat",
+                    "leading": "flame",
+                    "trailing": {
+                      "badge": "$power.thermal | map:{nominal:'Normal', fair:'Warm', serious:'Hot', critical:'Very hot'}",
+                      "tone": "$power.thermal | tone:{nominal:'good', fair:'warn', else:'bad'}"
+                    }
+                  },
+                  {
+                    "cell": "Low Power Mode",
+                    "leading": "leaf",
+                    "trailing": {
+                      "badge": "$power.low_power | map:{true:'On', else:'Off'}",
+                      "tone": "$power.low_power | tone:{true:'warn', else:'neutral'}"
+                    }
+                  }
+                ],
+                "style": "inset"
+              }
+            ],
+            "when": "$power.has_battery"
+          },
+          {
+            "section": "Devices",
+            "children": [
+              {
+                "column": [
+                  {
+                    "cell": "iPhone",
+                    "subtitle": "{$phone.status | map:{charging:'Charging', plugged_in:'Plugged in', else:'On battery'}} · {$phone.at | ago}",
+                    "leading": "iphone",
+                    "trailing": {
+                      "text": "{$phone.battery | default:'—'}%",
+                      "emphasis": "strong"
+                    },
+                    "status": "$phone.battery | tone:{bad:'<20', warn:'<40', good:'>=40', else:'neutral'}",
+                    "when": "$phone.battery | map:{null:false, else:true}"
+                  }
+                ],
+                "when": "$me.kind | map:{mac:true, else:false}"
+              },
+              {
+                "column": [
+                  {
+                    "cell": "Mac",
+                    "subtitle": "{$mac.status | map:{charging:'Charging', plugged_in:'Plugged in', else:'On battery'}} · {$mac.at | ago}",
+                    "leading": "laptopcomputer",
+                    "trailing": {
+                      "text": "{$mac.battery | default:'—'}%",
+                      "emphasis": "strong"
+                    },
+                    "status": "$mac.battery | tone:{bad:'<20', warn:'<40', good:'>=40', else:'neutral'}",
+                    "when": "$mac.battery | map:{null:false, else:true}"
+                  }
+                ],
+                "when": "$me.kind | map:{iphone:true, ipad:true, else:false}"
+              },
+              {
+                "list": "$gear",
+                "item": {
+                  "cell": "$item.name",
+                  "subtitle": "{$item.left | map:{null:'', else:'L '}}{$item.left | default:''}{$item.left | map:{null:'', else:'%'}}{$item.right | map:{null:'', else:' · R '}}{$item.right | default:''}{$item.right | map:{null:'', else:'%'}}{$item.case | map:{null:'', else:' · Case '}}{$item.case | default:''}{$item.case | map:{null:'', else:'%'}}",
+                  "leading": "$item.kind | map:{headphones:'headphones', speaker:'hifispeaker', keyboard:'keyboard', mouse:'computermouse', phone:'iphone', computer:'laptopcomputer', else:'dot.radiowaves.left.and.right'}",
+                  "trailing": {
+                    "text": "{$item.battery | default:'—'}%",
+                    "emphasis": "strong"
+                  },
+                  "status": "$item.battery | tone:{bad:'<20', warn:'<40', good:'>=40', else:'neutral'}"
+                },
+                "empty": "No Bluetooth devices connected to your Mac."
+              }
+            ]
+          }
+        ],
+        "gap": "m"
+      }
+    },
+    {
+      "id": "alerts",
+      "layout": {
+        "column": [
+          {
+            "text": "Alerts for this device's battery, with a notification and a sound.",
+            "size": "s",
+            "emphasis": "subtle"
+          },
+          {
+            "field": "Low battery",
+            "type": "toggle",
+            "bind": "$warn_low"
+          },
+          {
+            "field": "Warn at",
+            "type": "stepper",
+            "bind": "$low_at",
+            "min": 5,
+            "max": 50,
+            "step": 5,
+            "unit": "%",
+            "disabled": "$warn_low | map:{true:false, else:true}"
+          },
+          {
+            "divider": true
+          },
+          {
+            "field": "Charged enough (unplug)",
+            "type": "toggle",
+            "bind": "$warn_high"
+          },
+          {
+            "field": "Tell me at",
+            "type": "stepper",
+            "bind": "$high_at",
+            "min": 50,
+            "max": 100,
+            "step": 5,
+            "unit": "%",
+            "disabled": "$warn_high | map:{true:false, else:true}"
+          },
+          {
+            "divider": true
+          },
+          {
+            "field": "Charger plugged in or out",
+            "type": "toggle",
+            "bind": "$warn_plug"
+          },
+          {
+            "divider": true
+          },
+          {
+            "field": "Sound",
+            "type": "select",
+            "bind": "$sound",
+            "on_change": "preview",
+            "options": [
+              {
+                "label": "Alert",
+                "value": "alert"
+              },
+              {
+                "label": "Done",
+                "value": "done"
+              },
+              {
+                "label": "Pop",
+                "value": "pop"
+              },
+              {
+                "label": "Tap",
+                "value": "tap"
+              },
+              {
+                "label": "Error",
+                "value": "error"
+              },
+              {
+                "label": "None",
+                "value": "none"
+              }
+            ]
+          },
+          {
+            "row": [
+              {
+                "spacer": true
+              },
+              {
+                "button": "Test alert",
+                "icon": "bell",
+                "on": "test",
+                "style": "secondary"
+              }
+            ]
+          }
+        ],
+        "gap": "m"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "battery.75percent",
+      "label": "{$power.battery | default:''}{$power.battery | map:{null:'', else:'%'}}",
+      "label_tone": "$power.battery | times:-1 | add:$low_at | tone:{bad:'>=0', good:'<0', else:'neutral'}",
+      "label_icon": "$icon",
+      "card": "main",
+      "in_menu": "card"
+    },
+    "floating": {
+      "width": "default",
+      "tabs": [
+        {
+          "card": "main",
+          "label": "Battery",
+          "icon": "battery.75percent"
+        },
+        {
+          "card": "alerts",
+          "label": "Alerts",
+          "icon": "bell"
+        }
+      ]
+    },
+    "phone": {
+      "tabs": [
+        {
+          "card": "main",
+          "label": "Battery",
+          "icon": "battery.75percent"
+        },
+        {
+          "card": "alerts",
+          "label": "Alerts",
+          "icon": "bell"
+        }
+      ]
+    }
+  }
+}

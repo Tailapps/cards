@@ -2,7 +2,7 @@
   "schema": "tailapps/v0",
   "app": "battery",
   "name": "Battery",
-  "description": "Your battery in the menu bar, with its health, cycle count and temperature, your AirPods, mouse and keyboard, and alerts when it runs low, is charged enough or the charger goes in or out. Turn on Sync to My Devices on your Mac and iPhone to see each one's battery on the other.",
+  "description": "Your battery in the menu bar with its health, cycles and temperature, your AirPods, mouse and keyboard, and alerts when it's low, charged enough or the charger goes in or out.",
   "icon": "battery.75percent",
   "version": 1,
   "permissions": [

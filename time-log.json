@@ -1,0 +1,423 @@
+{
+  "schema": "tailapps/v0",
+  "app": "time-log",
+  "name": "Time Log",
+  "description": "Tap a project to start its timer, tap Stop when you're done. See the running timer in the menu bar, totals per project and every entry. Start on the iPhone, stop on the Mac.",
+  "icon": "stopwatch",
+  "version": 1,
+  "permissions": [
+    "files.write:exports"
+  ],
+  "settings": {
+    "exports": {
+      "type": "folder",
+      "label": "Save exports to",
+      "default": "~/Documents/Time Log",
+      "create": true,
+      "platforms": [
+        "macos"
+      ]
+    }
+  },
+  "state": {
+    "projects": {
+      "type": "list",
+      "default": [
+        {
+          "id": "p1",
+          "name": "Client work",
+          "hue": "blue"
+        },
+        {
+          "id": "p2",
+          "name": "Admin",
+          "hue": "gray"
+        },
+        {
+          "id": "p3",
+          "name": "Learning",
+          "hue": "purple"
+        }
+      ],
+      "sync": true
+    },
+    "entries": {
+      "type": "list",
+      "default": [],
+      "sync": true
+    },
+    "current": {
+      "type": "text",
+      "default": "",
+      "sync": true
+    },
+    "current_hue": {
+      "type": "text",
+      "default": "blue",
+      "sync": true
+    },
+    "started_at": {
+      "type": "number",
+      "default": 0,
+      "sync": true
+    },
+    "secs": {
+      "type": "number",
+      "default": 0
+    }
+  },
+  "actions": {
+    "start": {
+      "args": {
+        "name": "text",
+        "hue": "text"
+      },
+      "steps": [
+        {
+          "if": "$current",
+          "then": [
+            {
+              "set": {
+                "secs": "$now"
+              }
+            },
+            {
+              "increment": {
+                "secs": "-$started_at"
+              },
+              "min": 0
+            },
+            {
+              "push": {
+                "entries": {
+                  "id": "t{$now}",
+                  "project": "$current",
+                  "hue": "$current_hue",
+                  "start": "$started_at",
+                  "end": "$now",
+                  "seconds": "$secs"
+                }
+              },
+              "max": 500
+            }
+          ]
+        },
+        {
+          "set": {
+            "current": "$args.name",
+            "current_hue": "$args.hue",
+            "started_at": "$now"
+          }
+        },
+        {
+          "haptic": "light"
+        }
+      ]
+    },
+    "stop": {
+      "expose": true,
+      "steps": [
+        {
+          "if": "$current",
+          "then": [
+            {
+              "set": {
+                "secs": "$now"
+              }
+            },
+            {
+              "increment": {
+                "secs": "-$started_at"
+              },
+              "min": 0
+            },
+            {
+              "push": {
+                "entries": {
+                  "id": "t{$now}",
+                  "project": "$current",
+                  "hue": "$current_hue",
+                  "start": "$started_at",
+                  "end": "$now",
+                  "seconds": "$secs"
+                }
+              },
+              "max": 500
+            },
+            {
+              "toast": "{$current}: {$secs | duration}"
+            },
+            {
+              "set": {
+                "current": "",
+                "started_at": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "add_project": {
+      "steps": [
+        {
+          "ask": {
+            "title": "New project",
+            "message": "What do you want to track?",
+            "input": "text"
+          },
+          "as": "name"
+        },
+        {
+          "if": "$name",
+          "then": [
+            {
+              "push": {
+                "projects": {
+                  "id": "p{$now}",
+                  "name": "$name",
+                  "hue": "$name | hue"
+                }
+              },
+              "at": "end"
+            }
+          ]
+        }
+      ]
+    },
+    "remove_project": {
+      "steps": [
+        {
+          "remove": {
+            "projects": {
+              "match": {
+                "id": "$args.item.id"
+              }
+            }
+          }
+        },
+        {
+          "toast": "Removed {$args.item.name}; its entries stay"
+        }
+      ]
+    },
+    "remove_entry": {
+      "steps": [
+        {
+          "remove": {
+            "entries": {
+              "match": {
+                "id": "$args.item.id"
+              }
+            }
+          }
+        },
+        {
+          "toast": "Deleted {$args.item.seconds | duration} of {$args.item.project}"
+        }
+      ]
+    },
+    "export": {
+      "runs_on": [
+        "macos"
+      ],
+      "steps": [
+        {
+          "files.save": {
+            "data": "$entries | json",
+            "to": "$settings.exports",
+            "name": "time-log-{$now}.json"
+          },
+          "as": "saved"
+        },
+        {
+          "toast": "Saved {$entries | count} entries"
+        }
+      ]
+    },
+    "clear": {
+      "confirm": "Delete every entry on all your devices?",
+      "steps": [
+        {
+          "set": {
+            "entries": []
+          }
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "toolbar": [
+        {
+          "label": "Add a project",
+          "icon": "plus",
+          "on": "add_project"
+        }
+      ],
+      "layout": {
+        "column": [
+          {
+            "column": [
+              {
+                "row": [
+                  {
+                    "timer": "$started_at",
+                    "mode": "since",
+                    "size": "xxl",
+                    "grow": true
+                  },
+                  {
+                    "button": "Stop",
+                    "icon": "stop.fill",
+                    "icon_only": true,
+                    "style": "plain",
+                    "size": "l",
+                    "on": "stop",
+                    "keys": "mod+return"
+                  }
+                ],
+                "align": "center",
+                "gap": "s"
+              },
+              {
+                "text": "{$current} · since {$started_at | time}",
+                "emphasis": "strong"
+              }
+            ],
+            "style": "tile",
+            "hue": "$current_hue",
+            "gap": "xs",
+            "when": "$current"
+          },
+          {
+            "text": "Not tracking. Tap a project to start.",
+            "emphasis": "subtle",
+            "when": "$current | map:{'':true, null:true, else:false}"
+          },
+          {
+            "column": [
+              {
+                "list": "$projects",
+                "empty": "No projects yet. Add one with +.",
+                "swipe": {
+                  "trailing": [
+                    {
+                      "label": "Remove",
+                      "icon": "trash",
+                      "style": "destructive",
+                      "on": "remove_project"
+                    }
+                  ]
+                },
+                "item": {
+                  "cell": "$item.name",
+                  "subtitle": "{$entries | where:'project':$item.name | sum:'seconds' | duration | default:'Nothing yet'} in all",
+                  "leading": {
+                    "icon": "circle.fill",
+                    "hue": "$item.hue"
+                  },
+                  "selected": {
+                    "value": "$item.name",
+                    "is": "$current"
+                  },
+                  "trailing": {
+                    "button": "Start {$item.name}",
+                    "icon": "play.fill",
+                    "icon_only": true,
+                    "style": "plain",
+                    "on": "start",
+                    "args": {
+                      "name": "$item.name",
+                      "hue": "$item.hue"
+                    }
+                  },
+                  "on": "start",
+                  "args": {
+                    "name": "$item.name",
+                    "hue": "$item.hue"
+                  }
+                }
+              }
+            ],
+            "style": "inset"
+          },
+          {
+            "section": "Recent",
+            "collapsible": true,
+            "collapsed": false,
+            "children": [
+              {
+                "list": "$entries | limit:8",
+                "empty": "Entries show here when you stop a timer.",
+                "swipe": {
+                  "trailing": [
+                    {
+                      "label": "Delete",
+                      "icon": "trash",
+                      "style": "destructive",
+                      "on": "remove_entry"
+                    }
+                  ]
+                },
+                "item": {
+                  "cell": "$item.project",
+                  "subtitle": "{$item.start | date:'day'}, {$item.start | time} to {$item.end | time}",
+                  "leading": {
+                    "icon": "clock",
+                    "hue": "$item.hue"
+                  },
+                  "trailing": "$item.seconds | duration"
+                }
+              }
+            ]
+          }
+        ],
+        "gap": "m"
+      },
+      "footer": {
+        "row": [
+          {
+            "text": "{$entries | sum:'seconds' | duration | default:'0m'} logged in {$entries | count} entries",
+            "size": "s",
+            "emphasis": "subtle",
+            "grow": true
+          },
+          {
+            "menu": "More",
+            "icon": "ellipsis",
+            "icon_only": true,
+            "items": [
+              {
+                "label": "Export as JSON",
+                "on": "export"
+              },
+              {
+                "label": "Delete all entries",
+                "on": "clear",
+                "style": "destructive"
+              }
+            ]
+          }
+        ],
+        "align": "center"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "stopwatch",
+      "label": "$current",
+      "label_tone": "$current | map:{'':'neutral', null:'neutral', else:'accent'}",
+      "label_icon": "$current | map:{'':'stopwatch', null:'stopwatch', else:'record.circle'}",
+      "card": "main"
+    },
+    "floating": {
+      "card": "main",
+      "width": "narrow"
+    }
+  },
+  "style": {
+    "accent": "#2563eb"
+  }
+}

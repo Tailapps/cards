@@ -1,0 +1,306 @@
+{
+  "schema": "tailapps/v0",
+  "app": "dev-cleanup",
+  "name": "Dev Clean-up",
+  "description": "How much space Xcode, simulators, Homebrew, package caches and node_modules take on this Mac, and a Clean button for each. Everything cleaned is rebuilt when needed. Mac only.",
+  "icon": "externaldrive.badge.minus",
+  "version": 1,
+  "sync": "never",
+  "permissions": [
+    "script:sizes.sh",
+    "script:clean.sh",
+    "script:node-modules.sh",
+    "script:remove-node-modules.sh",
+    "cli:xcrun simctl delete",
+    "files.write:developer",
+    "files.write:code",
+    "usage.read"
+  ],
+  "settings": {
+    "developer": {
+      "type": "folder",
+      "label": "Developer folder (~/Library/Developer)",
+      "default": "~/Library/Developer",
+      "required": true
+    },
+    "code": {
+      "type": "folder",
+      "label": "Code folder (for node_modules)",
+      "default": "~/Code"
+    }
+  },
+  "scripts": {
+    "sizes.sh": "#!/bin/sh\n# How much space developer caches take, as JSON: [{ \"id\", \"label\", \"path\", \"bytes\", \"how\" }], biggest first.\n# how: \"clean\" (Clean empties the folder), \"simctl\" (deletes simulators Xcode no longer supports) or \"manual\" (shown only).\n# Read only: du and simctl list. $1 = the Developer folder you picked (~/Library/Developer).\ndev=\"$1\"\nitem() { # id, label, path, how\n  [ -d \"$3\" ] || return 0\n  kb=$(du -sk \"$3\" 2>/dev/null | awk '{print $1}')\n  jq -nc --arg id \"$1\" --arg label \"$2\" --arg path \"$3\" --arg how \"$4\" --argjson kb \"${kb:-0}\" \\\n    '{id: $id, label: $label, path: $path, bytes: ($kb * 1024), how: $how}'\n}\n{\n  item derived \"Xcode DerivedData\" \"$dev/Xcode/DerivedData\" clean\n  item devicesupport \"Xcode device support\" \"$dev/Xcode/iOS DeviceSupport\" clean\n  item simcaches \"Simulator caches\" \"$dev/CoreSimulator/Caches\" clean\n  item brew \"Homebrew downloads\" \"$HOME/Library/Caches/Homebrew\" clean\n  item yarn \"Yarn cache\" \"$HOME/Library/Caches/Yarn\" clean\n  item pip \"pip cache\" \"$HOME/Library/Caches/pip\" clean\n  item pods \"CocoaPods cache\" \"$HOME/Library/Caches/CocoaPods\" clean\n  item composer \"Composer cache\" \"$HOME/Library/Caches/composer\" clean\n  item npm \"npm cache (npm cache clean --force)\" \"$HOME/.npm/_cacache\" manual\n  if [ -x /usr/bin/xcrun ]; then\n    n=$(/usr/bin/xcrun simctl list devices unavailable 2>/dev/null | grep -c '(unavailable')\n    [ \"${n:-0}\" -gt 0 ] && jq -nc --argjson n \"$n\" \\\n      '{id: \"sims\", label: \"\\($n) simulators Xcode no longer supports\", path: \"\", bytes: 0, how: \"simctl\"}'\n  fi\n} | jq -sc 'sort_by(-.bytes)'\n",
+    "clean.sh": "#!/bin/sh\n# Empty one developer cache, named by id ($1). The folders are fixed here, inside the Developer folder you\n# picked ($2) or ~/Library/Caches; nothing else can be passed in.\ndev=\"$2\"\ncase \"$dev\" in /*) ;; *) echo \"Pick your Developer folder in Settings\" >&2; exit 1 ;; esac\n# Everything in them is rebuilt or downloaded again when it's needed.\ncase \"$1\" in\n  derived) dir=\"$dev/Xcode/DerivedData\" ;;\n  devicesupport) dir=\"$dev/Xcode/iOS DeviceSupport\" ;;\n  simcaches) dir=\"$dev/CoreSimulator/Caches\" ;;\n  brew) dir=\"$HOME/Library/Caches/Homebrew\" ;;\n  yarn) dir=\"$HOME/Library/Caches/Yarn\" ;;\n  pip) dir=\"$HOME/Library/Caches/pip\" ;;\n  pods) dir=\"$HOME/Library/Caches/CocoaPods\" ;;\n  composer) dir=\"$HOME/Library/Caches/composer\" ;;\n  *) echo \"Unknown cache: $1\" >&2; exit 1 ;;\nesac\n[ -d \"$dir\" ] || exit 0\nfind \"$dir\" -mindepth 1 -maxdepth 1 -print0 | xargs -0 rm -rf\n",
+    "node-modules.sh": "#!/bin/sh\n# node_modules folders in your code folder ($1), up to four levels down, as JSON: [{ \"project\", \"path\", \"bytes\" }], biggest first.\nroot=\"$1\"\n[ -d \"$root\" ] || { echo \"[]\"; exit 0; }\nfind \"$root\" -maxdepth 4 -type d -name node_modules -prune 2>/dev/null | head -n 200 | while IFS= read -r dir; do\n  kb=$(du -sk \"$dir\" 2>/dev/null | awk '{print $1}')\n  jq -nc --arg project \"$(basename \"$(dirname \"$dir\")\")\" --arg path \"$dir\" --argjson kb \"${kb:-0}\" \\\n    '{project: $project, path: $path, bytes: ($kb * 1024)}'\ndone | jq -sc 'sort_by(-.bytes) | .[:15]'\n",
+    "remove-node-modules.sh": "#!/bin/sh\n# Delete one node_modules folder ($1) inside your code folder ($2). Anything else is refused.\ndir=\"$1\"\nroot=\"$2\"\n[ \"$(basename \"$dir\")\" = \"node_modules\" ] || { echo \"Only node_modules folders can be deleted here\" >&2; exit 1; }\ncase \"$dir\" in \"$root\"/*) ;; *) echo \"That folder isn't inside your code folder\" >&2; exit 1 ;; esac\ncase \"$dir\" in *\"/../\"*|*\"/./\"*) echo \"Not a plain path\" >&2; exit 1 ;; esac\n[ -d \"$dir\" ] || exit 0\nrm -rf \"$dir\"\n"
+  },
+  "sources": {
+    "caches": {
+      "script": "sizes.sh",
+      "every": 3600,
+      "on": "open",
+      "timeout": 180,
+      "args": [
+        "$settings.developer"
+      ]
+    },
+    "modules": {
+      "script": "node-modules.sh",
+      "args": [
+        "$settings.code"
+      ],
+      "every": 3600,
+      "on": "open",
+      "timeout": 180
+    },
+    "stats": {
+      "system": "usage",
+      "every": 60
+    }
+  },
+  "actions": {
+    "clean": {
+      "args": {
+        "id": "text",
+        "label": "text",
+        "bytes": "number"
+      },
+      "confirm": "Empty {$args.label} ({$args.bytes | bytes})? It's deleted for good and rebuilt when needed.",
+      "timeout": 600,
+      "steps": [
+        {
+          "script": "clean.sh",
+          "args": [
+            "$args.id",
+            "$settings.developer"
+          ],
+          "timeout": 580
+        },
+        {
+          "refresh": "caches"
+        },
+        {
+          "refresh": "stats"
+        },
+        {
+          "toast": "Freed about {$args.bytes | bytes}"
+        }
+      ]
+    },
+    "delete_sims": {
+      "confirm": "Delete the simulators Xcode no longer supports?",
+      "timeout": 300,
+      "steps": [
+        {
+          "cli": "xcrun",
+          "args": [
+            "simctl",
+            "delete",
+            "unavailable"
+          ],
+          "timeout": 280
+        },
+        {
+          "refresh": "caches"
+        },
+        {
+          "toast": "Deleted unsupported simulators"
+        }
+      ]
+    },
+    "remove_modules": {
+      "args": {
+        "path": "text",
+        "project": "text",
+        "bytes": "number"
+      },
+      "confirm": "Delete node_modules in {$args.project} ({$args.bytes | bytes})? Run your package manager's install to get it back.",
+      "timeout": 300,
+      "steps": [
+        {
+          "script": "remove-node-modules.sh",
+          "args": [
+            "$args.path",
+            "$settings.code"
+          ],
+          "timeout": 280
+        },
+        {
+          "refresh": "modules"
+        },
+        {
+          "refresh": "stats"
+        },
+        {
+          "toast": "Deleted node_modules in {$args.project}"
+        }
+      ]
+    },
+    "rescan": {
+      "steps": [
+        {
+          "refresh": "caches"
+        },
+        {
+          "refresh": "modules"
+        },
+        {
+          "refresh": "stats"
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "row": [
+              {
+                "stat": "$caches | sum:'bytes' | bytes",
+                "label": "In caches",
+                "size": "xl"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "stat": "$modules | sum:'bytes' | bytes",
+                "label": "In node_modules"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "stat": "$stats.disk.free | bytes",
+                "label": "Free on disk"
+              }
+            ],
+            "align": "start"
+          },
+          {
+            "column": [
+              {
+                "list": "$caches",
+                "empty": "Checking…",
+                "item": {
+                  "cell": "$item.label",
+                  "subtitle": "$item.bytes | bytes",
+                  "leading": {
+                    "icon": "$item.how | map:{simctl:'iphone', manual:'shippingbox', else:'folder'}",
+                    "hue": "$item.bytes | tone:{bad:'>=10000000000', warn:'>=1000000000', else:'neutral'} | map:{bad:'red', warn:'orange', else:'gray'}"
+                  },
+                  "trailing": {
+                    "row": [
+                      {
+                        "button": "Clean {$item.label}",
+                        "icon": "trash",
+                        "icon_only": true,
+                        "style": "plain",
+                        "on": "clean",
+                        "args": {
+                          "id": "$item.id",
+                          "label": "$item.label",
+                          "bytes": "$item.bytes"
+                        },
+                        "when": "$item.how | map:{clean:true, else:false}",
+                        "disabled": "$running.clean"
+                      },
+                      {
+                        "button": "Delete unsupported simulators",
+                        "icon": "trash",
+                        "icon_only": true,
+                        "style": "plain",
+                        "on": "delete_sims",
+                        "when": "$item.how | map:{simctl:true, else:false}",
+                        "disabled": "$running.delete_sims"
+                      }
+                    ],
+                    "gap": "xs"
+                  }
+                }
+              }
+            ],
+            "style": "inset"
+          },
+          {
+            "section": "node_modules",
+            "collapsible": true,
+            "collapsed": true,
+            "children": [
+              {
+                "column": [
+                  {
+                    "list": "$modules",
+                    "empty": "None found. Pick your code folder in Settings.",
+                    "item": {
+                      "cell": "$item.project",
+                      "subtitle": "$item.bytes | bytes",
+                      "leading": {
+                        "icon": "shippingbox",
+                        "hue": "green"
+                      },
+                      "trailing": {
+                        "button": "Delete node_modules in {$item.project}",
+                        "icon": "trash",
+                        "icon_only": true,
+                        "style": "plain",
+                        "on": "remove_modules",
+                        "args": {
+                          "path": "$item.path",
+                          "project": "$item.project",
+                          "bytes": "$item.bytes"
+                        },
+                        "disabled": "$running.remove_modules"
+                      }
+                    }
+                  }
+                ],
+                "style": "inset"
+              }
+            ]
+          }
+        ],
+        "gap": "m"
+      },
+      "footer": {
+        "row": [
+          {
+            "text": "Checked {$meta.caches.updated | ago}",
+            "size": "s",
+            "emphasis": "subtle",
+            "when": "$meta.caches.updated"
+          },
+          {
+            "spacer": true
+          },
+          {
+            "button": "Rescan",
+            "on": "rescan",
+            "style": "plain",
+            "keys": "mod+r"
+          }
+        ],
+        "align": "center"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "externaldrive.badge.minus",
+      "label": "{$caches | sum:'bytes' | bytes} to clean",
+      "label_tone": "$caches | sum:'bytes' | tone:{warn:'>=20000000000', else:'neutral'}",
+      "card": "main",
+      "in_menu": "row"
+    },
+    "floating": {
+      "card": "main",
+      "width": "default"
+    }
+  },
+  "style": {
+    "accent": "#7c3aed"
+  }
+}

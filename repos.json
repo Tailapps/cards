@@ -1,0 +1,579 @@
+{
+  "schema": "tailapps/v0",
+  "app": "repos",
+  "name": "Repos",
+  "description": "Every git repository in your code folder with its branch, uncommitted changes and commits to push or pull, plus Fetch, Pull and Push. Pushing to main asks first. The iPhone can look and pull.",
+  "icon": "arrow.triangle.branch",
+  "version": 1,
+  "permissions": [
+    "script:repos.sh",
+    "cli:git fetch",
+    "cli:git pull",
+    "cli:git push",
+    "uses:git-ssh",
+    "files.write:code",
+    "inbox:cmd",
+    "send:cmd",
+    "inbox:done",
+    "send:done"
+  ],
+  "settings": {
+    "code": {
+      "type": "folder",
+      "label": "Code folder (it and the folders in it)",
+      "default": "~/Code",
+      "required": true,
+      "platforms": [
+        "macos"
+      ]
+    }
+  },
+  "scripts": {
+    "repos.sh": "#!/bin/sh\n# The git repositories in your code folder ($1: the folder itself and the folders directly inside it), as JSON:\n# [{ \"name\", \"path\", \"branch\", \"upstream\", \"changed\", \"ahead\", \"behind\", \"last\" }], the ones with work waiting first.\n# Read only: --no-optional-locks keeps git status from writing to the repository.\nroot=\"$1\"\n[ -d \"$root\" ] || { echo \"Pick your code folder in Settings\" >&2; exit 1; }\n{\n  [ -e \"$root/.git\" ] && printf '%s\\n' \"$root\"\n  for d in \"$root\"/*/; do [ -e \"$d.git\" ] && printf '%s\\n' \"${d%/}\"; done\n} | head -n 60 | while IFS= read -r dir; do\n  branch=$(git -C \"$dir\" symbolic-ref --quiet --short HEAD 2>/dev/null || git -C \"$dir\" rev-parse --short HEAD 2>/dev/null)\n  changed=$(git --no-optional-locks -C \"$dir\" status --porcelain 2>/dev/null | wc -l | tr -d ' ')\n  upstream=$(git -C \"$dir\" rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null)\n  ahead=0\n  behind=0\n  if [ -n \"$upstream\" ]; then\n    counts=$(git -C \"$dir\" rev-list --left-right --count 'HEAD...@{u}' 2>/dev/null)\n    ahead=$(printf '%s' \"$counts\" | awk '{print $1+0}')\n    behind=$(printf '%s' \"$counts\" | awk '{print $2+0}')\n  fi\n  last=$(git -C \"$dir\" log -1 --format=%ct 2>/dev/null)\n  jq -nc --arg name \"$(basename \"$dir\")\" --arg path \"$dir\" --arg branch \"$branch\" --arg upstream \"$upstream\" \\\n    --argjson changed \"${changed:-0}\" --argjson ahead \"${ahead:-0}\" --argjson behind \"${behind:-0}\" --argjson last \"${last:-0}\" \\\n    '{name: $name, path: $path, branch: $branch, upstream: $upstream, changed: $changed, ahead: $ahead, behind: $behind, last: $last}'\ndone | jq -sc 'sort_by(-(.changed + .ahead + .behind), (.name | ascii_downcase))'\n"
+  },
+  "state": {
+    "summary": {
+      "type": "list",
+      "default": [],
+      "sync": true
+    },
+    "checked_at": {
+      "type": "number",
+      "default": 0,
+      "sync": true
+    },
+    "last": {
+      "type": "object",
+      "default": {}
+    },
+    "waiting": {
+      "type": "text",
+      "default": ""
+    },
+    "asked": {
+      "type": "text",
+      "default": ""
+    }
+  },
+  "sources": {
+    "repos": {
+      "script": "repos.sh",
+      "args": [
+        "$settings.code"
+      ],
+      "every": 300,
+      "on": "open",
+      "timeout": 60,
+      "platforms": [
+        "macos"
+      ],
+      "on_change": {
+        "action": "scanned",
+        "watch": "{$repos | json:'line'}"
+      }
+    },
+    "cmd": {
+      "inbox": "cmd",
+      "on_receive": "asked",
+      "platforms": [
+        "macos"
+      ]
+    },
+    "done": {
+      "inbox": "done",
+      "on_receive": "answered",
+      "platforms": [
+        "ios"
+      ]
+    }
+  },
+  "actions": {
+    "scanned": {
+      "runs_on": [
+        "macos"
+      ],
+      "steps": [
+        {
+          "set": {
+            "summary": "$repos",
+            "checked_at": "$now"
+          }
+        }
+      ]
+    },
+    "rescan": {
+      "runs_on": [
+        "macos"
+      ],
+      "steps": [
+        {
+          "refresh": "repos"
+        }
+      ]
+    },
+    "fetch_all": {
+      "runs_on": [
+        "macos"
+      ],
+      "job": true,
+      "timeout": 900,
+      "steps": [
+        {
+          "each": "$repos",
+          "do": [
+            {
+              "cli": "git",
+              "args": [
+                "fetch",
+                "--quiet",
+                "--prune"
+              ],
+              "cwd": "$item.path",
+              "timeout": 60
+            }
+          ],
+          "max": 60,
+          "as": "fetched"
+        },
+        {
+          "refresh": "repos"
+        },
+        {
+          "toast": "Fetched {$fetched.done} repositories"
+        }
+      ]
+    },
+    "pull": {
+      "args": {
+        "path": "text",
+        "name": "text"
+      },
+      "runs_on": [
+        "macos"
+      ],
+      "timeout": 180,
+      "steps": [
+        {
+          "cli": "git",
+          "args": [
+            "pull",
+            "--ff-only",
+            "--quiet"
+          ],
+          "cwd": "$args.path",
+          "timeout": 120
+        },
+        {
+          "refresh": "repos"
+        },
+        {
+          "toast": "Pulled {$args.name}"
+        }
+      ]
+    },
+    "push": {
+      "args": {
+        "path": "text",
+        "name": "text",
+        "branch": "text"
+      },
+      "runs_on": [
+        "macos"
+      ],
+      "timeout": 180,
+      "confirm": "Push {$args.branch} of {$args.name}?",
+      "steps": [
+        {
+          "if": "$args.branch | map:{main:true, master:true, production:true, prod:true, release:true, else:false}",
+          "then": [
+            {
+              "toast": "{$args.branch} is protected: right-click and pick Push to {$args.branch} (protected)"
+            }
+          ],
+          "else": [
+            {
+              "cli": "git",
+              "args": [
+                "push",
+                "--quiet"
+              ],
+              "cwd": "$args.path",
+              "timeout": 120
+            },
+            {
+              "refresh": "repos"
+            },
+            {
+              "toast": "Pushed {$args.name}"
+            }
+          ]
+        }
+      ]
+    },
+    "push_protected": {
+      "args": {
+        "path": "text",
+        "name": "text",
+        "branch": "text"
+      },
+      "runs_on": [
+        "macos"
+      ],
+      "timeout": 180,
+      "confirm": {
+        "text": "Push straight to {$args.branch} of {$args.name}? This branch often deploys.",
+        "auth": "biometric"
+      },
+      "steps": [
+        {
+          "cli": "git",
+          "args": [
+            "push",
+            "--quiet"
+          ],
+          "cwd": "$args.path",
+          "timeout": 120
+        },
+        {
+          "refresh": "repos"
+        },
+        {
+          "toast": "Pushed {$args.name} to {$args.branch}"
+        }
+      ]
+    },
+    "ask_pull": {
+      "args": {
+        "path": "text",
+        "name": "text"
+      },
+      "confirm": "Ask your Mac to pull {$args.name}?",
+      "steps": [
+        {
+          "send": {
+            "cmd": {
+              "do": "pull",
+              "path": "$args.path",
+              "name": "$args.name",
+              "at": "$now"
+            }
+          }
+        },
+        {
+          "set": {
+            "waiting": "$args.name"
+          }
+        }
+      ]
+    },
+    "asked": {
+      "runs_on": [
+        "macos"
+      ],
+      "timeout": 180,
+      "steps": [
+        {
+          "if": "$args.event.do | map:{pull:true, else:false}",
+          "then": [
+            {
+              "if": "$args.event.at | times:-1 | add:$now | tone:{good:'<=120', else:'bad'} | map:{good:true, else:false}",
+              "then": [
+                {
+                  "set": {
+                    "asked": "$args.event.path"
+                  }
+                },
+                {
+                  "if": "$repos | where:'path':$asked | count",
+                  "then": [
+                    {
+                      "cli": "git",
+                      "args": [
+                        "pull",
+                        "--ff-only",
+                        "--quiet"
+                      ],
+                      "cwd": "$repos | where:'path':$asked | pick:0 | pick:'path'",
+                      "timeout": 120
+                    },
+                    {
+                      "refresh": "repos"
+                    },
+                    {
+                      "send": {
+                        "done": {
+                          "name": "$repos | where:'path':$asked | pick:0 | pick:'name'",
+                          "ok": true,
+                          "at": "$now"
+                        }
+                      },
+                      "to": "$args.from_id",
+                      "alert": "Pulled {$repos | where:'path':$asked | pick:0 | pick:'name'} on your Mac"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "answered": {
+      "steps": [
+        {
+          "if": "$args.event.name",
+          "then": [
+            {
+              "set": {
+                "last": "$args.event",
+                "waiting": ""
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "forget": {
+      "steps": [
+        {
+          "set": {
+            "waiting": ""
+          }
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "row": [
+              {
+                "stat": "$summary | sum:'changed'",
+                "label": "Changed files"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "stat": "$summary | sum:'ahead'",
+                "label": "To push"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "stat": "$summary | sum:'behind'",
+                "label": "To pull"
+              }
+            ],
+            "align": "start"
+          },
+          {
+            "progress": "$job.fetch_all.progress",
+            "label": "Fetching {$job.fetch_all.done} of {$job.fetch_all.total}",
+            "when": "$running.fetch_all",
+            "platforms": [
+              "macos"
+            ]
+          },
+          {
+            "row": [
+              {
+                "badge": "Waiting for your Mac: {$waiting}",
+                "busy": true,
+                "tone": "accent"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "button": "Stop Waiting",
+                "on": "forget",
+                "style": "plain"
+              }
+            ],
+            "align": "center",
+            "when": "$waiting",
+            "platforms": [
+              "ios"
+            ]
+          },
+          {
+            "column": [
+              {
+                "list": "$summary",
+                "empty": "No repositories found yet. Pick your code folder in Settings on your Mac.",
+                "item": {
+                  "cell": "$item.name",
+                  "subtitle": "{$item.branch} · {$item.changed} changed · {$item.last | ago}",
+                  "leading": {
+                    "icon": "arrow.triangle.branch",
+                    "hue": "$item.branch | map:{main:'orange', master:'orange', production:'red', prod:'red', release:'orange', else:'blue'}"
+                  },
+                  "status": "$item.changed | tone:{neutral:'=0', else:'warn'}",
+                  "trailing": {
+                    "row": [
+                      {
+                        "badge": "↑{$item.ahead}",
+                        "tone": "accent",
+                        "when": "$item.ahead"
+                      },
+                      {
+                        "badge": "↓{$item.behind}",
+                        "tone": "warn",
+                        "when": "$item.behind"
+                      },
+                      {
+                        "button": "Pull {$item.name}",
+                        "icon": "arrow.down",
+                        "icon_only": true,
+                        "style": "plain",
+                        "on": "pull",
+                        "args": {
+                          "path": "$item.path",
+                          "name": "$item.name"
+                        },
+                        "when": "$item.behind",
+                        "disabled": "$running.pull",
+                        "platforms": [
+                          "macos"
+                        ]
+                      },
+                      {
+                        "button": "Push {$item.name}",
+                        "icon": "arrow.up",
+                        "icon_only": true,
+                        "style": "plain",
+                        "on": "push",
+                        "args": {
+                          "path": "$item.path",
+                          "name": "$item.name",
+                          "branch": "$item.branch"
+                        },
+                        "when": "$item.ahead",
+                        "disabled": "$item.branch | map:{main:true, master:true, production:true, prod:true, release:true, else:false}",
+                        "platforms": [
+                          "macos"
+                        ]
+                      },
+                      {
+                        "button": "Ask your Mac to pull {$item.name}",
+                        "icon": "arrow.down",
+                        "icon_only": true,
+                        "style": "plain",
+                        "on": "ask_pull",
+                        "args": {
+                          "path": "$item.path",
+                          "name": "$item.name"
+                        },
+                        "when": "$item.behind",
+                        "disabled": "$waiting",
+                        "platforms": [
+                          "ios"
+                        ]
+                      }
+                    ],
+                    "gap": "xs",
+                    "align": "center"
+                  },
+                  "context_menu": [
+                    {
+                      "label": "Pull",
+                      "icon": "arrow.down",
+                      "on": "pull",
+                      "args": {
+                        "path": "$item.path",
+                        "name": "$item.name"
+                      }
+                    },
+                    {
+                      "label": "Push",
+                      "icon": "arrow.up",
+                      "on": "push",
+                      "args": {
+                        "path": "$item.path",
+                        "name": "$item.name",
+                        "branch": "$item.branch"
+                      }
+                    },
+                    {
+                      "label": "Push to {$item.branch} (protected)…",
+                      "icon": "lock",
+                      "on": "push_protected",
+                      "args": {
+                        "path": "$item.path",
+                        "name": "$item.name",
+                        "branch": "$item.branch"
+                      }
+                    }
+                  ]
+                }
+              }
+            ],
+            "style": "inset"
+          },
+          {
+            "text": "Push is off for main, master, production, prod and release: right-click the repository to push there with Touch ID.",
+            "size": "s",
+            "emphasis": "subtle",
+            "platforms": [
+              "macos"
+            ]
+          }
+        ],
+        "gap": "m"
+      },
+      "footer": {
+        "row": [
+          {
+            "text": "{$summary | count} repositories · checked {$checked_at | ago}",
+            "size": "s",
+            "emphasis": "subtle",
+            "when": "$checked_at"
+          },
+          {
+            "spacer": true
+          },
+          {
+            "button": "Fetch all",
+            "icon": "arrow.down.circle",
+            "on": "fetch_all",
+            "style": "plain",
+            "disabled": "$running.fetch_all",
+            "platforms": [
+              "macos"
+            ]
+          },
+          {
+            "button": "Rescan",
+            "on": "rescan",
+            "style": "plain",
+            "keys": "mod+r",
+            "platforms": [
+              "macos"
+            ]
+          }
+        ],
+        "align": "center"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "arrow.triangle.branch",
+      "label": "{$summary | sum:'ahead'}↑ {$summary | sum:'behind'}↓",
+      "label_tone": "$summary | sum:'changed' | tone:{neutral:'=0', else:'warn'}",
+      "card": "main"
+    },
+    "floating": {
+      "card": "main",
+      "width": "default"
+    }
+  },
+  "style": {
+    "accent": "#f05033"
+  }
+}

@@ -1,0 +1,661 @@
+{
+  "schema": "tailapps/v0",
+  "app": "subscriptions",
+  "name": "Subscriptions",
+  "description": "Every subscription with its price, cycle and next renewal, what they cost a month and a year, and a reminder two days before each renews. Synced between your Mac and iPhone.",
+  "icon": "creditcard.and.123",
+  "version": 1,
+  "on_sync": "reschedule_all",
+  "permissions": [
+    "notify"
+  ],
+  "state": {
+    "subs": {
+      "type": "list",
+      "default": [],
+      "sync": true
+    },
+    "currency": {
+      "type": "text",
+      "default": "GBP",
+      "sync": true
+    },
+    "reminders": {
+      "type": "bool",
+      "default": true,
+      "sync": true
+    },
+    "draft_name": {
+      "type": "text",
+      "default": ""
+    },
+    "draft_price": {
+      "type": "number",
+      "default": 0
+    },
+    "draft_cycle": {
+      "type": "text",
+      "default": "monthly"
+    },
+    "draft_next": {
+      "type": "number",
+      "default": 0
+    },
+    "edit_next": {
+      "type": "number",
+      "default": 0
+    }
+  },
+  "actions": {
+    "add": {
+      "steps": [
+        {
+          "if": "$draft_name",
+          "then": [
+            {
+              "if": "$draft_next | map:{0:true, else:false}",
+              "then": [
+                {
+                  "set": {
+                    "draft_next": "$now"
+                  }
+                },
+                {
+                  "increment": {
+                    "draft_next": 2592000
+                  }
+                }
+              ]
+            },
+            {
+              "if": "$draft_cycle | map:{monthly:true, else:false}",
+              "then": [
+                {
+                  "push": {
+                    "subs": {
+                      "id": "s{$now}",
+                      "name": "$draft_name",
+                      "price": "$draft_price",
+                      "cycle": "monthly",
+                      "monthly": "$draft_price",
+                      "next": "$draft_next"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "if": "$draft_cycle | map:{yearly:true, else:false}",
+              "then": [
+                {
+                  "push": {
+                    "subs": {
+                      "id": "s{$now}",
+                      "name": "$draft_name",
+                      "price": "$draft_price",
+                      "cycle": "yearly",
+                      "monthly": "$draft_price | times:0.0833333333",
+                      "next": "$draft_next"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "if": "$draft_cycle | map:{weekly:true, else:false}",
+              "then": [
+                {
+                  "push": {
+                    "subs": {
+                      "id": "s{$now}",
+                      "name": "$draft_name",
+                      "price": "$draft_price",
+                      "cycle": "weekly",
+                      "monthly": "$draft_price | times:4.3482142857",
+                      "next": "$draft_next"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "if": "$reminders",
+              "then": [
+                {
+                  "if": "$now | times:-1 | add:$draft_next | add:-172800 | tone:{good:'>0', else:'bad'} | map:{good:true, else:false}",
+                  "then": [
+                    {
+                      "notify": {
+                        "title": "{$draft_name} renews in 2 days",
+                        "body": "{$draft_price | currency:$currency:'full'} on {$draft_next | date}",
+                        "at": "$draft_next | add:-172800",
+                        "id": "sub-s{$now}"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "toast": "Added {$draft_name}"
+            },
+            {
+              "set": {
+                "draft_name": "",
+                "draft_price": 0,
+                "draft_next": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "open_sub": {
+      "args": {
+        "id": "text",
+        "next": "number"
+      },
+      "steps": [
+        {
+          "set": {
+            "edit_next": "$args.next"
+          }
+        },
+        {
+          "open_card": "sub",
+          "args": {
+            "id": "$args.id"
+          }
+        }
+      ]
+    },
+    "save_date": {
+      "args": {
+        "id": "text",
+        "name": "text",
+        "price": "number"
+      },
+      "steps": [
+        {
+          "update": {
+            "subs": {
+              "match": {
+                "id": "$args.id"
+              },
+              "set": {
+                "next": "$edit_next"
+              }
+            }
+          }
+        },
+        {
+          "notify": {
+            "cancel": "sub-{$args.id}"
+          }
+        },
+        {
+          "if": "$reminders",
+          "then": [
+            {
+              "if": "$now | times:-1 | add:$edit_next | add:-172800 | tone:{good:'>0', else:'bad'} | map:{good:true, else:false}",
+              "then": [
+                {
+                  "notify": {
+                    "title": "{$args.name} renews in 2 days",
+                    "body": "{$args.price | currency:$currency:'full'} on {$edit_next | date}",
+                    "at": "$edit_next | add:-172800",
+                    "id": "sub-{$args.id}"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "toast": "Next renewal {$edit_next | date}"
+        },
+        {
+          "close_card": true
+        }
+      ]
+    },
+    "delete_sub": {
+      "args": {
+        "id": "text",
+        "name": "text"
+      },
+      "steps": [
+        {
+          "remove": {
+            "subs": {
+              "match": {
+                "id": "$args.id"
+              }
+            }
+          }
+        },
+        {
+          "notify": {
+            "cancel": "sub-{$args.id}"
+          }
+        },
+        {
+          "toast": "Deleted {$args.name}"
+        },
+        {
+          "close_card": true
+        }
+      ]
+    },
+    "swipe_delete": {
+      "steps": [
+        {
+          "remove": {
+            "subs": {
+              "match": {
+                "id": "$args.item.id"
+              }
+            }
+          }
+        },
+        {
+          "notify": {
+            "cancel": "sub-{$args.item.id}"
+          }
+        },
+        {
+          "toast": {
+            "text": "Deleted {$args.item.name}",
+            "undo": "restore",
+            "args": {
+              "id": "$args.item.id",
+              "name": "$args.item.name",
+              "price": "$args.item.price",
+              "cycle": "$args.item.cycle",
+              "monthly": "$args.item.monthly",
+              "next": "$args.item.next"
+            }
+          }
+        }
+      ]
+    },
+    "restore": {
+      "args": {
+        "id": "text",
+        "name": "text",
+        "price": "number",
+        "cycle": "enum:weekly|monthly|yearly",
+        "monthly": "number",
+        "next": "number"
+      },
+      "steps": [
+        {
+          "push": {
+            "subs": {
+              "id": "$args.id",
+              "name": "$args.name",
+              "price": "$args.price",
+              "cycle": "$args.cycle",
+              "monthly": "$args.monthly",
+              "next": "$args.next"
+            }
+          }
+        },
+        {
+          "if": "$reminders",
+          "then": [
+            {
+              "if": "$now | times:-1 | add:$args.next | add:-172800 | tone:{good:'>0', else:'bad'} | map:{good:true, else:false}",
+              "then": [
+                {
+                  "notify": {
+                    "title": "{$args.name} renews in 2 days",
+                    "body": "{$args.price | currency:$currency:'full'} on {$args.next | date}",
+                    "at": "$args.next | add:-172800",
+                    "id": "sub-{$args.id}"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "set_reminders": {
+      "steps": [
+        {
+          "set": {
+            "reminders": "$args.value"
+          }
+        },
+        {
+          "each": "$subs",
+          "do": [
+            {
+              "notify": {
+                "cancel": "sub-{$item.id}"
+              }
+            },
+            {
+              "if": "$reminders",
+              "then": [
+                {
+                  "if": "$now | times:-1 | add:$item.next | add:-172800 | tone:{good:'>0', else:'bad'} | map:{good:true, else:false}",
+                  "then": [
+                    {
+                      "notify": {
+                        "title": "{$item.name} renews in 2 days",
+                        "body": "{$item.price | currency:$currency:'full'} on {$item.next | date}",
+                        "at": "$item.next | add:-172800",
+                        "id": "sub-{$item.id}"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "reschedule_all": {
+      "steps": [
+        {
+          "if": "$args.previous.subs",
+          "then": [
+            {
+              "each": "$args.previous.subs",
+              "do": [
+                {
+                  "notify": {
+                    "cancel": "sub-{$item.id}"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "if": "$reminders",
+          "then": [
+            {
+              "each": "$subs",
+              "do": [
+                {
+                  "notify": {
+                    "cancel": "sub-{$item.id}"
+                  }
+                },
+                {
+                  "if": "$now | times:-1 | add:$item.next | add:-172800 | tone:{good:'>0', else:'bad'} | map:{good:true, else:false}",
+                  "then": [
+                    {
+                      "notify": {
+                        "title": "{$item.name} renews in 2 days",
+                        "body": "{$item.price | currency:$currency:'full'} on {$item.next | date}",
+                        "at": "$item.next | add:-172800",
+                        "id": "sub-{$item.id}"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "else": [
+            {
+              "each": "$subs",
+              "do": [
+                {
+                  "notify": {
+                    "cancel": "sub-{$item.id}"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "row": [
+              {
+                "stat": "$subs | sum:'monthly' | currency:$currency:'full'",
+                "label": "A month"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "stat": "$subs | sum:'monthly' | times:12 | currency:$currency",
+                "label": "A year"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "stat": "$subs | count",
+                "label": "Subscriptions"
+              }
+            ],
+            "align": "start"
+          },
+          {
+            "column": [
+              {
+                "list": "$subs | sort:'next'",
+                "empty": "No subscriptions yet. Add one below.",
+                "swipe": {
+                  "trailing": [
+                    {
+                      "label": "Delete",
+                      "icon": "trash",
+                      "style": "destructive",
+                      "on": "swipe_delete"
+                    }
+                  ]
+                },
+                "item": {
+                  "cell": "$item.name",
+                  "subtitle": "{$item.price | currency:$currency:'full'} {$item.cycle | map:{monthly:'a month', yearly:'a year', weekly:'a week'}} · renews {$item.next | date}",
+                  "leading": {
+                    "icon": "arrow.triangle.2.circlepath",
+                    "hue": "$item.name | hue"
+                  },
+                  "trailing": {
+                    "badge": "$item.next | ago",
+                    "tone": "$now | times:-1 | add:$item.next | tone:{bad:'<0', warn:'<259200', else:'neutral'}"
+                  },
+                  "accessory": "chevron",
+                  "on": "open_sub",
+                  "args": {
+                    "id": "$item.id",
+                    "next": "$item.next"
+                  }
+                }
+              }
+            ],
+            "style": "inset"
+          },
+          {
+            "section": "Add a subscription",
+            "collapsible": true,
+            "collapsed": false,
+            "children": [
+              {
+                "field": "Name",
+                "type": "text",
+                "bind": "$draft_name",
+                "placeholder": "Netflix, iCloud+, Figma",
+                "on_submit": "add"
+              },
+              {
+                "row": [
+                  {
+                    "field": "Price",
+                    "type": "number",
+                    "bind": "$draft_price",
+                    "placeholder": "9.99"
+                  },
+                  {
+                    "field": "Every",
+                    "type": "segmented",
+                    "bind": "$draft_cycle",
+                    "options": [
+                      {
+                        "label": "Week",
+                        "value": "weekly"
+                      },
+                      {
+                        "label": "Month",
+                        "value": "monthly"
+                      },
+                      {
+                        "label": "Year",
+                        "value": "yearly"
+                      }
+                    ]
+                  }
+                ],
+                "gap": "s",
+                "align": "end"
+              },
+              {
+                "field": "Next renewal",
+                "type": "date",
+                "bind": "$draft_next"
+              },
+              {
+                "button": "Add",
+                "icon": "plus",
+                "on": "add",
+                "style": "primary",
+                "grow": true,
+                "disabled": "$draft_name | map:{'':true, null:true, else:false}"
+              }
+            ]
+          },
+          {
+            "section": "Settings",
+            "collapsible": true,
+            "collapsed": true,
+            "children": [
+              {
+                "field": "Currency",
+                "type": "select",
+                "bind": "$currency",
+                "options": [
+                  "GBP",
+                  "USD",
+                  "EUR",
+                  "PLN",
+                  "CAD",
+                  "AUD",
+                  "CHF",
+                  "JPY"
+                ]
+              },
+              {
+                "field": "Remind me 2 days before",
+                "type": "toggle",
+                "value": "$reminders",
+                "on_change": "set_reminders"
+              }
+            ]
+          }
+        ],
+        "gap": "m"
+      }
+    },
+    {
+      "id": "sub",
+      "params": {
+        "id": "text"
+      },
+      "toolbar": [
+        {
+          "label": "Delete",
+          "icon": "trash",
+          "on": "delete_sub",
+          "args": {
+            "id": "$subs | where:'id':$params.id | pick:0 | pick:'id'",
+            "name": "$subs | where:'id':$params.id | pick:0 | pick:'name'"
+          },
+          "style": "destructive"
+        }
+      ],
+      "layout": {
+        "column": [
+          {
+            "text": "$subs | where:'id':$params.id | pick:0 | pick:'name'",
+            "size": "l",
+            "emphasis": "strong"
+          },
+          {
+            "row": [
+              {
+                "stat": "$subs | where:'id':$params.id | pick:0 | pick:'price' | currency:$currency:'full'",
+                "label": "$subs | where:'id':$params.id | pick:0 | pick:'cycle' | map:{monthly:'Every month', yearly:'Every year', weekly:'Every week'}"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "stat": "$subs | where:'id':$params.id | pick:0 | pick:'monthly' | times:12 | currency:$currency",
+                "label": "A year"
+              }
+            ],
+            "align": "start"
+          },
+          {
+            "text": "Renews {$subs | where:'id':$params.id | pick:0 | pick:'next' | ago}, on {$subs | where:'id':$params.id | pick:0 | pick:'next' | date:'long'}",
+            "emphasis": "subtle"
+          },
+          {
+            "field": "Next renewal",
+            "type": "date",
+            "bind": "$edit_next"
+          },
+          {
+            "button": "Save date",
+            "icon": "calendar.badge.checkmark",
+            "on": "save_date",
+            "style": "primary",
+            "grow": true,
+            "args": {
+              "id": "$subs | where:'id':$params.id | pick:0 | pick:'id'",
+              "name": "$subs | where:'id':$params.id | pick:0 | pick:'name'",
+              "price": "$subs | where:'id':$params.id | pick:0 | pick:'price'"
+            }
+          },
+          {
+            "text": "After it renews, pick the next date and save, and the reminder moves with it.",
+            "size": "s",
+            "emphasis": "subtle"
+          }
+        ],
+        "gap": "m"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "creditcard.and.123",
+      "label": "{$subs | sum:'monthly' | currency:$currency}/mo",
+      "card": "main"
+    },
+    "floating": {
+      "card": "main",
+      "width": "default"
+    }
+  },
+  "style": {
+    "accent": "#0f9d76"
+  }
+}

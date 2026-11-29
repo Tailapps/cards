@@ -1,0 +1,352 @@
+{
+  "schema": "tailapps/v0",
+  "app": "looks",
+  "name": "Looks",
+  "description": "Save wallpapers as named looks, like Focus or Evening, and switch every screen of your Mac to one in a click, from the Mac or your iPhone.",
+  "icon": "paintpalette",
+  "version": 1,
+  "permissions": [
+    "wallpaper.control",
+    "files.write:folder",
+    "inbox:apply",
+    "send:apply"
+  ],
+  "settings": {
+    "folder": {
+      "type": "folder",
+      "label": "Keep look pictures in",
+      "default": "~/Pictures/Looks",
+      "create": true,
+      "required": true,
+      "platforms": [
+        "macos"
+      ]
+    }
+  },
+  "state": {
+    "looks": {
+      "type": "list",
+      "default": [],
+      "sync": true
+    },
+    "current": {
+      "type": "text",
+      "default": "",
+      "sync": true
+    },
+    "waiting": {
+      "type": "text",
+      "default": ""
+    },
+    "asked": {
+      "type": "text",
+      "default": ""
+    }
+  },
+  "sources": {
+    "apply": {
+      "inbox": "apply",
+      "on_receive": "asked",
+      "platforms": [
+        "macos"
+      ]
+    }
+  },
+  "actions": {
+    "add_look": {
+      "runs_on": [
+        "macos"
+      ],
+      "steps": [
+        {
+          "ask": {
+            "title": "Name this look",
+            "input": "text",
+            "default": "$args.files.0.base"
+          },
+          "as": "name"
+        },
+        {
+          "files.save": {
+            "data": "$args.files.0.path",
+            "to": "$settings.folder",
+            "name": "$args.files.0.name"
+          },
+          "as": "saved"
+        },
+        {
+          "push": {
+            "looks": {
+              "id": "l{$now}",
+              "name": "$name",
+              "picture": "$saved"
+            }
+          },
+          "at": "end",
+          "max": 12
+        },
+        {
+          "toast": "Saved {$name}"
+        }
+      ]
+    },
+    "use": {
+      "args": {
+        "id": "text",
+        "picture": "text",
+        "name": "text"
+      },
+      "runs_on": [
+        "macos"
+      ],
+      "steps": [
+        {
+          "wallpaper.set": {
+            "image": "$args.picture",
+            "screen": "all",
+            "fit": "fill"
+          }
+        },
+        {
+          "set": {
+            "current": "$args.id"
+          }
+        },
+        {
+          "toast": "Switched to {$args.name}"
+        }
+      ]
+    },
+    "ask_use": {
+      "args": {
+        "id": "text",
+        "name": "text"
+      },
+      "steps": [
+        {
+          "send": {
+            "apply": {
+              "id": "$args.id",
+              "at": "$now"
+            }
+          }
+        },
+        {
+          "set": {
+            "waiting": "$args.name"
+          }
+        },
+        {
+          "haptic": "light"
+        }
+      ]
+    },
+    "asked": {
+      "runs_on": [
+        "macos"
+      ],
+      "steps": [
+        {
+          "if": "$args.event.at | times:-1 | add:$now | tone:{good:'<=120', else:'bad'} | map:{good:true, else:false}",
+          "then": [
+            {
+              "set": {
+                "asked": "$args.event.id"
+              }
+            },
+            {
+              "if": "$looks | where:'id':$asked | count",
+              "then": [
+                {
+                  "wallpaper.set": {
+                    "image": "$looks | where:'id':$asked | pick:0 | pick:'picture'",
+                    "screen": "all",
+                    "fit": "fill"
+                  }
+                },
+                {
+                  "set": {
+                    "current": "$asked"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "remove_look": {
+      "steps": [
+        {
+          "remove": {
+            "looks": {
+              "match": {
+                "id": "$args.item.id"
+              }
+            }
+          }
+        },
+        {
+          "toast": "Removed {$args.item.name}"
+        }
+      ]
+    },
+    "forget": {
+      "steps": [
+        {
+          "set": {
+            "waiting": ""
+          }
+        }
+      ]
+    },
+    "synced": {
+      "steps": [
+        {
+          "if": "$waiting",
+          "then": [
+            {
+              "if": "$args.keys",
+              "then": [
+                {
+                  "set": {
+                    "waiting": ""
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "on_sync": "synced",
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "column": [
+              {
+                "list": "$looks",
+                "empty": "No looks yet. Drop a picture below on your Mac to make one.",
+                "swipe": {
+                  "trailing": [
+                    {
+                      "label": "Remove",
+                      "icon": "trash",
+                      "style": "destructive",
+                      "on": "remove_look"
+                    }
+                  ]
+                },
+                "item": {
+                  "cell": "$item.name",
+                  "leading": {
+                    "icon": "photo.fill",
+                    "hue": "$item.name | hue"
+                  },
+                  "selected": {
+                    "value": "$item.id",
+                    "is": "$current"
+                  },
+                  "trailing": {
+                    "row": [
+                      {
+                        "button": "Use {$item.name}",
+                        "on": "use",
+                        "style": "secondary",
+                        "size": "s",
+                        "args": {
+                          "id": "$item.id",
+                          "picture": "$item.picture",
+                          "name": "$item.name"
+                        },
+                        "disabled": "$running.use",
+                        "platforms": [
+                          "macos"
+                        ]
+                      },
+                      {
+                        "button": "Use {$item.name}",
+                        "on": "ask_use",
+                        "style": "secondary",
+                        "size": "s",
+                        "args": {
+                          "id": "$item.id",
+                          "name": "$item.name"
+                        },
+                        "disabled": "$waiting",
+                        "platforms": [
+                          "ios"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "style": "inset"
+          },
+          {
+            "row": [
+              {
+                "badge": "Waiting for your Mac: {$waiting}",
+                "busy": true,
+                "tone": "accent"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "button": "Stop Waiting",
+                "on": "forget",
+                "style": "plain"
+              }
+            ],
+            "align": "center",
+            "when": "$waiting",
+            "platforms": [
+              "ios"
+            ]
+          },
+          {
+            "drop": "Drop a picture to make a new look",
+            "on": "add_look",
+            "accept": [
+              "image"
+            ],
+            "size": "s",
+            "platforms": [
+              "macos"
+            ]
+          },
+          {
+            "text": "Your Mac switches, so it needs to be awake with TailApps open and Sync to My Devices on.",
+            "size": "s",
+            "emphasis": "subtle",
+            "platforms": [
+              "ios"
+            ]
+          }
+        ],
+        "gap": "m"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "paintpalette",
+      "label": "$looks | where:'id':$current | pick:0 | pick:'name'",
+      "card": "main"
+    },
+    "floating": {
+      "card": "main",
+      "width": "narrow"
+    }
+  },
+  "style": {
+    "accent": "#c026d3"
+  }
+}

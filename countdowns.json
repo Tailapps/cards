@@ -1,0 +1,323 @@
+{
+  "schema": "tailapps/v0",
+  "app": "countdowns",
+  "name": "Countdowns",
+  "description": "Days to the dates that matter: a trip, a launch, a birthday. Each one fills a bar from the day you added it and rings on the day. Synced between your Mac and iPhone.",
+  "icon": "hourglass",
+  "version": 1,
+  "on_sync": "reschedule_all",
+  "permissions": [
+    "notify"
+  ],
+  "state": {
+    "events": {
+      "type": "list",
+      "default": [],
+      "sync": true
+    },
+    "draft_title": {
+      "type": "text",
+      "default": ""
+    },
+    "draft_at": {
+      "type": "number",
+      "default": 0
+    },
+    "draft_hue": {
+      "type": "text",
+      "default": "blue"
+    }
+  },
+  "alarms": {
+    "arrived": {
+      "at": "$events | where:{done:false}",
+      "time": "$item.at",
+      "action": "arrive"
+    }
+  },
+  "actions": {
+    "add": {
+      "steps": [
+        {
+          "if": "$draft_title",
+          "then": [
+            {
+              "if": "$draft_at | map:{0:true, else:false}",
+              "then": [
+                {
+                  "set": {
+                    "draft_at": "$now"
+                  }
+                },
+                {
+                  "increment": {
+                    "draft_at": 604800
+                  }
+                }
+              ]
+            },
+            {
+              "push": {
+                "events": {
+                  "id": "c{$now}",
+                  "title": "$draft_title",
+                  "at": "$draft_at",
+                  "from": "$now",
+                  "hue": "$draft_hue",
+                  "done": false
+                }
+              },
+              "at": "end"
+            },
+            {
+              "if": "$now | times:-1 | add:$draft_at | tone:{good:'>0', else:'bad'} | map:{good:true, else:false}",
+              "then": [
+                {
+                  "notify": {
+                    "title": "$draft_title",
+                    "body": "It's today",
+                    "at": "$draft_at",
+                    "id": "cd-c{$now}"
+                  }
+                }
+              ]
+            },
+            {
+              "toast": "Counting down to {$draft_title}"
+            },
+            {
+              "set": {
+                "draft_title": "",
+                "draft_at": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "arrive": {
+      "steps": [
+        {
+          "update": {
+            "events": {
+              "match": {
+                "id": "$args.item.id"
+              },
+              "set": {
+                "done": true
+              }
+            }
+          }
+        },
+        {
+          "sound": "done"
+        }
+      ]
+    },
+    "remove_event": {
+      "steps": [
+        {
+          "remove": {
+            "events": {
+              "match": {
+                "id": "$args.item.id"
+              }
+            }
+          }
+        },
+        {
+          "notify": {
+            "cancel": "cd-{$args.item.id}"
+          }
+        },
+        {
+          "toast": "Removed {$args.item.title}"
+        }
+      ]
+    },
+    "clear_done": {
+      "steps": [
+        {
+          "remove": {
+            "events": {
+              "match": {
+                "done": true
+              }
+            }
+          }
+        }
+      ]
+    },
+    "reschedule_all": {
+      "steps": [
+        {
+          "if": "$args.previous.events",
+          "then": [
+            {
+              "each": "$args.previous.events",
+              "do": [
+                {
+                  "notify": {
+                    "cancel": "cd-{$item.id}"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "each": "$events | where:{done:false}",
+          "do": [
+            {
+              "if": "$now | times:-1 | add:$item.at | tone:{good:'>0', else:'bad'} | map:{good:true, else:false}",
+              "then": [
+                {
+                  "notify": {
+                    "title": "$item.title",
+                    "body": "It's today",
+                    "at": "$item.at",
+                    "id": "cd-{$item.id}"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "list": "$events | sort:'at'",
+            "empty": "Nothing to count down to yet. Add a date below.",
+            "swipe": {
+              "trailing": [
+                {
+                  "label": "Remove",
+                  "icon": "trash",
+                  "style": "destructive",
+                  "on": "remove_event"
+                }
+              ]
+            },
+            "item": {
+              "column": [
+                {
+                  "row": [
+                    {
+                      "text": "$item.title",
+                      "emphasis": "strong",
+                      "grow": true
+                    },
+                    {
+                      "text": "{$now | times:-1 | add:$item.at | times:0.0000115740741 | round} days",
+                      "emphasis": "strong",
+                      "when": "$item.done | map:{true:false, else:true}"
+                    },
+                    {
+                      "badge": "Today",
+                      "tone": "good",
+                      "when": "$item.done"
+                    }
+                  ],
+                  "align": "center",
+                  "gap": "s"
+                },
+                {
+                  "text": "{$item.at | date:'long'} · {$item.at | ago}",
+                  "size": "s",
+                  "emphasis": "subtle"
+                },
+                {
+                  "progress": "$item.at",
+                  "from": "$item.from",
+                  "style": "bar",
+                  "when": "$item.done | map:{true:false, else:true}"
+                }
+              ],
+              "style": "tile",
+              "hue": "$item.hue",
+              "gap": "xs"
+            }
+          },
+          {
+            "section": "Add a date",
+            "collapsible": true,
+            "collapsed": false,
+            "children": [
+              {
+                "field": "What",
+                "type": "text",
+                "bind": "$draft_title",
+                "placeholder": "Lisbon trip, launch day, Mum's birthday",
+                "on_submit": "add"
+              },
+              {
+                "row": [
+                  {
+                    "field": "When",
+                    "type": "date",
+                    "bind": "$draft_at"
+                  },
+                  {
+                    "field": "Colour",
+                    "type": "color",
+                    "bind": "$draft_hue"
+                  }
+                ],
+                "gap": "s",
+                "align": "end"
+              },
+              {
+                "button": "Add",
+                "icon": "plus",
+                "on": "add",
+                "style": "primary",
+                "grow": true,
+                "disabled": "$draft_title | map:{'':true, null:true, else:false}"
+              }
+            ]
+          }
+        ],
+        "gap": "m"
+      },
+      "footer": {
+        "row": [
+          {
+            "text": "{$events | where:{done:false} | count} to go",
+            "size": "s",
+            "emphasis": "subtle"
+          },
+          {
+            "spacer": true
+          },
+          {
+            "button": "Clear finished",
+            "on": "clear_done",
+            "style": "plain",
+            "when": "$events | where:'done' | count"
+          }
+        ],
+        "align": "center"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "hourglass",
+      "label": "{$events | where:{done:false} | sort:'at' | pick:0 | pick:'title'} {$events | where:{done:false} | sort:'at' | pick:0 | pick:'at' | ago}",
+      "card": "main"
+    },
+    "floating": {
+      "card": "main",
+      "width": "narrow"
+    }
+  },
+  "style": {
+    "accent": "#3b6fe0"
+  }
+}

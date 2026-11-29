@@ -1,0 +1,250 @@
+{
+  "schema": "tailapps/v0",
+  "app": "app-ranks",
+  "name": "App Ranks",
+  "description": "Where your app sits in the App Store's top 100, country by country, checked every hour on your Mac, with a notification when its best rank moves. The iPhone sees it too.",
+  "icon": "chart.line.uptrend.xyaxis",
+  "version": 1,
+  "permissions": [
+    "script:ranks.sh",
+    "net:rss.marketingtools.apple.com",
+    "notify"
+  ],
+  "settings": {
+    "app_id": {
+      "type": "text",
+      "label": "App Store id (the digits after id in its link)",
+      "required": true,
+      "platforms": [
+        "macos"
+      ]
+    },
+    "countries": {
+      "type": "text",
+      "label": "Countries (two-letter codes)",
+      "default": "us,gb,de,fr,jp,au,ca,pl",
+      "platforms": [
+        "macos"
+      ]
+    },
+    "chart": {
+      "type": "select",
+      "label": "Chart",
+      "options": [
+        "top-free",
+        "top-paid"
+      ],
+      "default": "top-free",
+      "platforms": [
+        "macos"
+      ]
+    }
+  },
+  "scripts": {
+    "ranks.sh": "#!/bin/sh\n# Your app's place in Apple's public top-100 charts, one country at a time, as JSON:\n# { \"countries\": [{ \"country\": \"gb\", \"rank\": 12, \"name\": \"…\" }, …], \"best\": 12, \"best_country\": \"gb\", \"charted\": 3, \"name\": \"…\" }\n# $1 = the App Store id (the digits after \"id\" in the app's link), $2 = countries like \"us,gb,pl\", $3 = top-free or top-paid.\nid=\"$1\"\nchart=\"$3\"\ncase \"$id\" in ''|*[!0-9]*) echo \"The app id is the digits after \\\"id\\\" in its App Store link, like 1234567890\" >&2; exit 1 ;; esac\ncase \"$chart\" in top-free|top-paid) ;; *) chart=top-free ;; esac\nout=\"\"\nfetched=0\nfor c in $(printf '%s' \"$2\" | tr ',;' '  '); do\n  c=$(printf '%s' \"$c\" | tr 'A-Z' 'a-z' | tr -cd 'a-z')\n  [ ${#c} -eq 2 ] || continue\n  if feed=$(curl -fsS --max-time 12 \"https://rss.marketingtools.apple.com/api/v2/$c/apps/$chart/100/apps.json\" 2>/dev/null); then\n    fetched=$((fetched + 1))\n  else\n    feed='{}'\n  fi\n  row=$(printf '%s' \"$feed\" | jq -c --arg id \"$id\" --arg c \"$c\" '\n    (.feed.results // []) as $r\n    | { country: $c,\n        rank: ($r | map(.id) | index($id) | if . == null then null else . + 1 end),\n        name: ($r | map(select(.id == $id)) | .[0].name) }' 2>/dev/null) || row=\"{\\\"country\\\":\\\"$c\\\",\\\"rank\\\":null,\\\"name\\\":null}\"\n  out=\"$out${out:+,}$row\"\ndone\n# No chart at all (offline, or Apple's feed is down) is an error, not \"out of the top 100\" everywhere.\n[ \"$fetched\" -gt 0 ] || { echo \"Couldn't reach the App Store charts\" >&2; exit 1; }\nprintf '[%s]' \"$out\" | jq -c '\n  (map(select(.rank != null))) as $in\n  | { countries: .,\n      best: ($in | map(.rank) | min),\n      best_country: (if ($in | length) > 0 then ($in | min_by(.rank) | .country) else null end),\n      charted: ($in | length),\n      name: ($in | map(.name) | .[0]) }'\n"
+  },
+  "state": {
+    "latest": {
+      "type": "object",
+      "default": {},
+      "sync": true
+    },
+    "history": {
+      "type": "list",
+      "default": [],
+      "sync": true
+    }
+  },
+  "sources": {
+    "ranks": {
+      "script": "ranks.sh",
+      "args": [
+        "$settings.app_id",
+        "$settings.countries",
+        "$settings.chart"
+      ],
+      "every": 3600,
+      "timeout": 120,
+      "platforms": [
+        "macos"
+      ],
+      "on_change": {
+        "action": "checked",
+        "watch": "{$ranks.best} {$ranks.charted}"
+      }
+    }
+  },
+  "actions": {
+    "checked": {
+      "runs_on": [
+        "macos"
+      ],
+      "steps": [
+        {
+          "if": "$latest.at",
+          "then": [
+            {
+              "if": "$ranks.best",
+              "then": [
+                {
+                  "notify": {
+                    "title": "{$ranks.name | default:'Your app'} is #{$ranks.best}",
+                    "body": "Best place now, in {$ranks.best_country | upper} ({$ranks.charted} of your countries)"
+                  }
+                }
+              ],
+              "else": [
+                {
+                  "notify": {
+                    "title": "Out of the top 100",
+                    "body": "Not in the top 100 in any of your countries"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "set": {
+            "latest": {
+              "best": "$ranks.best",
+              "best_country": "$ranks.best_country",
+              "charted": "$ranks.charted",
+              "name": "$ranks.name",
+              "countries": "$ranks.countries",
+              "at": "$now"
+            }
+          }
+        },
+        {
+          "push": {
+            "history": {
+              "at": "$now",
+              "best": "$ranks.best"
+            }
+          },
+          "at": "end",
+          "max": 72
+        }
+      ]
+    },
+    "check_now": {
+      "runs_on": [
+        "macos"
+      ],
+      "steps": [
+        {
+          "refresh": "ranks"
+        }
+      ]
+    },
+    "clear_history": {
+      "confirm": "Clear the rank history on all your devices?",
+      "steps": [
+        {
+          "set": {
+            "history": []
+          }
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "row": [
+              {
+                "stat": "$latest.best | map:{null:'—'}",
+                "label": "Best rank",
+                "size": "xl"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "stat": "$latest.charted | default:'0'",
+                "label": "Countries in the top 100"
+              }
+            ],
+            "align": "start"
+          },
+          {
+            "text": "{$latest.name | default:'Your app'} · best in {$latest.best_country | upper}",
+            "size": "s",
+            "emphasis": "subtle",
+            "when": "$latest.best"
+          },
+          {
+            "chart": "$history | pluck:'best'",
+            "kind": "line",
+            "height": "s",
+            "hue": "blue",
+            "when": "$history | count"
+          },
+          {
+            "column": [
+              {
+                "list": "$latest.countries",
+                "empty": "No check yet. Set your app's id in Settings on your Mac.",
+                "item": {
+                  "cell": "$item.country | upper",
+                  "leading": "$item.country | flag",
+                  "subtitle": "$item.rank | map:{null:'Not in the top 100', else:'In the top 100'}",
+                  "trailing": {
+                    "badge": "#{$item.rank}",
+                    "tone": "$item.rank | tone:{good:'<=10', warn:'<=50', else:'neutral'}",
+                    "when": "$item.rank"
+                  }
+                }
+              }
+            ],
+            "style": "inset"
+          }
+        ],
+        "gap": "m"
+      },
+      "footer": {
+        "row": [
+          {
+            "text": "Checked {$latest.at | ago}",
+            "size": "s",
+            "emphasis": "subtle",
+            "when": "$latest.at"
+          },
+          {
+            "spacer": true
+          },
+          {
+            "button": "Check now",
+            "on": "check_now",
+            "style": "plain",
+            "disabled": "$running.check_now",
+            "platforms": [
+              "macos"
+            ]
+          }
+        ],
+        "align": "center"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "chart.line.uptrend.xyaxis",
+      "label": "Rank {$latest.best | map:{null:'—'}}",
+      "label_tone": "$latest.best | tone:{good:'<=10', else:'neutral'}",
+      "card": "main",
+      "in_menu": "row"
+    },
+    "floating": {
+      "card": "main",
+      "width": "default"
+    }
+  },
+  "style": {
+    "accent": "#1d7af2"
+  }
+}

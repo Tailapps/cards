@@ -12,6 +12,16 @@ The cards in the [TailApps](https://tailapps.com) Directory, as source. Each `.j
 
 Ask your agent to build one (TailApps has an MCP server and a [developer guide](https://tailapps.com/docs)), or copy a card here and change it. Your own repo of cards works as a source too: any public GitHub repo, or a folder in one, with `.json` or `.tailapp` files one level down.
 
+## The card-building skill
+
+`skills/build-tailapps-app` is the skill that teaches your agent (Claude Code, Codex, Cursor and others) to build good cards. Install it with one line:
+
+```
+npx skills add Tailapps/cards
+```
+
+Other ways to install it are in the [docs](https://tailapps.com/docs/skills). The skill works best with the TailApps MCP server connected, so your agent can check and install the cards it writes.
+
 ## Cards
 
 ### Productivity

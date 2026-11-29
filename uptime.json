@@ -2,7 +2,7 @@
   "schema": "tailapps/v0",
   "app": "uptime",
   "name": "Uptime",
-  "description": "Checks a website you choose every 30 s; red when it's down or slow. For iPhone alerts when it goes down or comes back: turn on \"Alert my other devices\" on the Mac, then Sync to My Devices. For more sites, add a copy for each.",
+  "description": "Checks a website you choose every 30 s; red when it's down or slow. For iPhone alerts: turn on \"Alert my other devices\" on the Mac, then Sync to My Devices. More sites: add a copy for each.",
   "icon": "waveform.path.ecg",
   "version": 3,
   "permissions": ["net:$settings.site", "notify", "inbox:alerts", "send:alerts"],

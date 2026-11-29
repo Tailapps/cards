@@ -1,0 +1,1459 @@
+{
+  "schema": "tailapps/v0",
+  "app": "stage-timer",
+  "name": "Stage Timer",
+  "description": "Timer for talks: a rundown of segments, green, yellow and red as time runs out, overtime, and messages for the speaker. Run it on one device and show it big on another.",
+  "icon": "stopwatch",
+  "version": 1,
+  "permissions": [],
+  "state": {
+    "rundown": {
+      "type": "list",
+      "sync": true,
+      "default": [
+        {
+          "id": "welcome",
+          "title": "Welcome",
+          "length": 300
+        },
+        {
+          "id": "keynote",
+          "title": "Keynote",
+          "length": 1200
+        },
+        {
+          "id": "qa",
+          "title": "Q&A",
+          "length": 600
+        }
+      ]
+    },
+    "current": {
+      "type": "number",
+      "sync": true,
+      "default": 0
+    },
+    "length": {
+      "type": "number",
+      "sync": true,
+      "default": 300
+    },
+    "left": {
+      "type": "number",
+      "sync": true,
+      "default": 300
+    },
+    "ends_at": {
+      "type": "number",
+      "sync": true,
+      "default": 0
+    },
+    "started_at": {
+      "type": "number",
+      "sync": true,
+      "default": 0
+    },
+    "yellow_at": {
+      "type": "number",
+      "sync": true,
+      "default": 0
+    },
+    "red_at": {
+      "type": "number",
+      "sync": true,
+      "default": 0
+    },
+    "status": {
+      "type": "text",
+      "sync": true,
+      "default": "idle"
+    },
+    "message": {
+      "type": "text",
+      "sync": true,
+      "default": ""
+    },
+    "yellow": {
+      "type": "number",
+      "sync": true,
+      "default": 60
+    },
+    "red": {
+      "type": "number",
+      "sync": true,
+      "default": 15
+    },
+    "auto": {
+      "type": "bool",
+      "sync": true,
+      "default": false
+    },
+    "fresh": {
+      "type": "number",
+      "default": 0
+    },
+    "message_entry": {
+      "type": "text",
+      "default": ""
+    },
+    "entry_title": {
+      "type": "text",
+      "default": ""
+    },
+    "entry_length": {
+      "type": "text",
+      "default": ""
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "column": [
+              {
+                "column": [
+                  {
+                    "timer": "$ends_at",
+                    "mode": "until",
+                    "size": "xxl"
+                  },
+                  {
+                    "row": [
+                      {
+                        "text": "$rundown | pick:$current | pick:'title' | default:'Stage timer'",
+                        "size": "m",
+                        "emphasis": "strong",
+                        "grow": true
+                      },
+                      {
+                        "text": "{$current | add:1} of {$rundown | count}",
+                        "size": "s",
+                        "emphasis": "subtle",
+                        "when": "$rundown | count"
+                      }
+                    ],
+                    "align": "center",
+                    "gap": "s"
+                  }
+                ],
+                "style": "tile",
+                "hue": "$now | times:-1 | add:$yellow_at | tone:{good:'>0', else:'warn'} | map:{good:'green', else:'yellow'}",
+                "gap": "xs",
+                "when": "$now | times:-1 | add:$red_at | tone:{good:'>0', else:'bad'} | map:{good:true, else:false}"
+              },
+              {
+                "column": [
+                  {
+                    "timer": "$ends_at",
+                    "mode": "until",
+                    "size": "xxl",
+                    "when": "$now | times:-1 | add:$ends_at | tone:{good:'>0', else:'bad'} | map:{good:true, else:false}"
+                  },
+                  {
+                    "text": "+{$ends_at | times:-1 | add:$now | duration:'clock'}",
+                    "size": "xxl",
+                    "when": "$now | times:-1 | add:$ends_at | tone:{good:'>0', else:'bad'} | map:{good:false, else:true}"
+                  },
+                  {
+                    "row": [
+                      {
+                        "text": "$rundown | pick:$current | pick:'title' | default:'Stage timer'",
+                        "size": "m",
+                        "emphasis": "strong",
+                        "grow": true
+                      },
+                      {
+                        "text": "{$current | add:1} of {$rundown | count}",
+                        "size": "s",
+                        "emphasis": "subtle",
+                        "when": "$rundown | count"
+                      }
+                    ],
+                    "align": "center",
+                    "gap": "s"
+                  }
+                ],
+                "style": "tile",
+                "hue": "red",
+                "gap": "xs",
+                "when": "$now | times:-1 | add:$red_at | tone:{good:'>0', else:'bad'} | map:{good:false, else:true}"
+              }
+            ],
+            "when": "$status | map:{running:true, else:false}",
+            "gap": "s"
+          },
+          {
+            "column": [
+              {
+                "text": "$left | duration:'clock'",
+                "size": "xxl"
+              },
+              {
+                "row": [
+                  {
+                    "text": "$rundown | pick:$current | pick:'title' | default:'Stage timer'",
+                    "size": "m",
+                    "emphasis": "strong",
+                    "grow": true
+                  },
+                  {
+                    "text": "$status | map:{paused:'Paused', else:'Ready'}",
+                    "size": "s",
+                    "emphasis": "subtle",
+                    "when": "$rundown | count"
+                  }
+                ],
+                "align": "center",
+                "gap": "s"
+              }
+            ],
+            "style": "tile",
+            "hue": "$status | map:{paused:'gray', else:'blue'}",
+            "gap": "xs",
+            "when": "$status | map:{running:false, else:true}"
+          },
+          {
+            "column": [
+              {
+                "text": "$message",
+                "size": "xxl",
+                "emphasis": "strong"
+              }
+            ],
+            "style": "tile",
+            "hue": "indigo",
+            "when": "$message"
+          },
+          {
+            "progress": "$ends_at",
+            "from": "$started_at",
+            "style": "bar",
+            "when": "$status | map:{running:true, else:false}"
+          },
+          {
+            "row": [
+              {
+                "text": "Segment ends in",
+                "size": "s",
+                "emphasis": "subtle",
+                "grow": true
+              },
+              {
+                "timer": "$ends_at",
+                "mode": "until",
+                "format": "short",
+                "size": "s",
+                "on_end": "finished"
+              }
+            ],
+            "align": "center",
+            "gap": "s",
+            "when": "$status | map:{running:true, else:false}"
+          },
+          {
+            "row": [
+              {
+                "button": "Previous",
+                "icon": "backward.end.fill",
+                "icon_only": true,
+                "style": "plain",
+                "size": "l",
+                "on": "previous"
+              },
+              {
+                "button": "Start",
+                "icon": "play.fill",
+                "icon_only": true,
+                "style": "plain",
+                "size": "l",
+                "on": "start",
+                "keys": "mod+return",
+                "when": "$status | map:{running:false, else:true}"
+              },
+              {
+                "button": "Pause",
+                "icon": "pause.fill",
+                "icon_only": true,
+                "style": "plain",
+                "size": "l",
+                "on": "pause",
+                "keys": "mod+return",
+                "when": "$now | times:-1 | add:$ends_at | tone:{good:'>0', else:'bad'} | map:{good:true, else:false}"
+              },
+              {
+                "button": "Next",
+                "icon": "forward.end.fill",
+                "icon_only": true,
+                "style": "plain",
+                "size": "l",
+                "on": "next"
+              },
+              {
+                "button": "Reset",
+                "icon": "arrow.counterclockwise",
+                "icon_only": true,
+                "style": "plain",
+                "size": "l",
+                "on": "reset"
+              },
+              {
+                "button": "−1 min",
+                "on": "adjust",
+                "args": {
+                  "by": -60
+                },
+                "style": "secondary",
+                "size": "s"
+              },
+              {
+                "button": "+1 min",
+                "on": "adjust",
+                "args": {
+                  "by": 60
+                },
+                "style": "secondary",
+                "size": "s"
+              }
+            ],
+            "align": "center",
+            "gap": "s",
+            "wrap": true
+          },
+          {
+            "section": "Message to the speaker",
+            "children": [
+              {
+                "row": [
+                  {
+                    "button": "Wrap up",
+                    "on": "show_message",
+                    "args": {
+                      "text": "Wrap up"
+                    },
+                    "style": "secondary",
+                    "size": "s"
+                  },
+                  {
+                    "button": "5 minutes",
+                    "on": "show_message",
+                    "args": {
+                      "text": "5 minutes"
+                    },
+                    "style": "secondary",
+                    "size": "s"
+                  },
+                  {
+                    "button": "1 minute",
+                    "on": "show_message",
+                    "args": {
+                      "text": "1 minute"
+                    },
+                    "style": "secondary",
+                    "size": "s"
+                  },
+                  {
+                    "button": "Time's up",
+                    "on": "show_message",
+                    "args": {
+                      "text": "Time's up"
+                    },
+                    "style": "secondary",
+                    "size": "s"
+                  },
+                  {
+                    "button": "Slow down",
+                    "on": "show_message",
+                    "args": {
+                      "text": "Slow down"
+                    },
+                    "style": "secondary",
+                    "size": "s"
+                  },
+                  {
+                    "button": "Speak up",
+                    "on": "show_message",
+                    "args": {
+                      "text": "Speak up"
+                    },
+                    "style": "secondary",
+                    "size": "s"
+                  }
+                ],
+                "wrap": true,
+                "gap": "s"
+              },
+              {
+                "row": [
+                  {
+                    "field": "Message",
+                    "type": "text",
+                    "bind": "$message_entry",
+                    "placeholder": "Type a message",
+                    "on_submit": "send_typed",
+                    "grow": true
+                  },
+                  {
+                    "button": "Show",
+                    "on": "send_typed",
+                    "style": "secondary",
+                    "disabled": "$message_entry | count | map:{0:true, else:false}"
+                  },
+                  {
+                    "button": "Clear",
+                    "on": "clear_message",
+                    "style": "plain",
+                    "when": "$message"
+                  }
+                ],
+                "align": "end",
+                "gap": "s"
+              }
+            ]
+          },
+          {
+            "section": "Rundown",
+            "children": [
+              {
+                "list": "$rundown",
+                "empty": "No segments yet. Add one below.",
+                "item": {
+                  "row": [
+                    {
+                      "icon": "$index | times:-1 | add:$current | map:{0:'play.circle.fill', else:'circle'}",
+                      "tone": "$index | times:-1 | add:$current | map:{0:'accent', else:'neutral'}",
+                      "size": "s"
+                    },
+                    {
+                      "text": "$item.title",
+                      "grow": true
+                    },
+                    {
+                      "text": "$item.length | duration:'clock'",
+                      "size": "s",
+                      "emphasis": "subtle"
+                    },
+                    {
+                      "button": "Start this segment",
+                      "icon": "play.fill",
+                      "icon_only": true,
+                      "style": "plain",
+                      "on": "jump",
+                      "args": {
+                        "index": "$index"
+                      }
+                    }
+                  ],
+                  "align": "center",
+                  "gap": "s"
+                },
+                "swipe": {
+                  "trailing": [
+                    {
+                      "label": "Delete",
+                      "icon": "trash",
+                      "style": "destructive",
+                      "on": "remove_segment"
+                    }
+                  ]
+                }
+              },
+              {
+                "row": [
+                  {
+                    "field": "Segment",
+                    "type": "text",
+                    "bind": "$entry_title",
+                    "placeholder": "Keynote",
+                    "grow": true
+                  },
+                  {
+                    "field": "Length",
+                    "type": "text",
+                    "bind": "$entry_length",
+                    "placeholder": "20 or 4:30",
+                    "on_submit": "add_segment"
+                  },
+                  {
+                    "button": "Add",
+                    "on": "add_segment",
+                    "style": "secondary",
+                    "disabled": "$entry_length | seconds | map:{null:true, 0:true, else:false}"
+                  }
+                ],
+                "align": "end",
+                "gap": "s"
+              }
+            ]
+          },
+          {
+            "section": "Settings",
+            "collapsible": true,
+            "collapsed": true,
+            "children": [
+              {
+                "field": "Yellow at",
+                "type": "stepper",
+                "bind": "$yellow",
+                "min": 0,
+                "max": 900,
+                "step": 15,
+                "format": "duration",
+                "on_change": "mark"
+              },
+              {
+                "field": "Red at",
+                "type": "stepper",
+                "bind": "$red",
+                "min": 0,
+                "max": 900,
+                "step": 15,
+                "format": "duration",
+                "on_change": "mark"
+              },
+              {
+                "field": "Auto-start the next segment",
+                "type": "toggle",
+                "bind": "$auto"
+              },
+              {
+                "button": "Clear the rundown",
+                "on": "clear_rundown",
+                "style": "destructive",
+                "size": "s"
+              }
+            ]
+          }
+        ],
+        "gap": "m"
+      }
+    },
+    {
+      "id": "stage",
+      "layout": {
+        "column": [
+          {
+            "column": [
+              {
+                "column": [
+                  {
+                    "timer": "$ends_at",
+                    "mode": "until",
+                    "size": "fill"
+                  },
+                  {
+                    "row": [
+                      {
+                        "text": "$rundown | pick:$current | pick:'title' | default:'Stage timer'",
+                        "size": "xl",
+                        "emphasis": "strong",
+                        "grow": true
+                      },
+                      {
+                        "text": "{$current | add:1} of {$rundown | count}",
+                        "size": "s",
+                        "emphasis": "subtle",
+                        "when": "$rundown | count"
+                      }
+                    ],
+                    "align": "center",
+                    "gap": "s"
+                  }
+                ],
+                "style": "tile",
+                "hue": "$now | times:-1 | add:$yellow_at | tone:{good:'>0', else:'warn'} | map:{good:'green', else:'yellow'}",
+                "gap": "xs",
+                "when": "$now | times:-1 | add:$red_at | tone:{good:'>0', else:'bad'} | map:{good:true, else:false}"
+              },
+              {
+                "column": [
+                  {
+                    "timer": "$ends_at",
+                    "mode": "until",
+                    "size": "fill",
+                    "when": "$now | times:-1 | add:$ends_at | tone:{good:'>0', else:'bad'} | map:{good:true, else:false}"
+                  },
+                  {
+                    "text": "+{$ends_at | times:-1 | add:$now | duration:'clock'}",
+                    "size": "fill",
+                    "when": "$now | times:-1 | add:$ends_at | tone:{good:'>0', else:'bad'} | map:{good:false, else:true}"
+                  },
+                  {
+                    "row": [
+                      {
+                        "text": "$rundown | pick:$current | pick:'title' | default:'Stage timer'",
+                        "size": "xl",
+                        "emphasis": "strong",
+                        "grow": true
+                      },
+                      {
+                        "text": "{$current | add:1} of {$rundown | count}",
+                        "size": "s",
+                        "emphasis": "subtle",
+                        "when": "$rundown | count"
+                      }
+                    ],
+                    "align": "center",
+                    "gap": "s"
+                  }
+                ],
+                "style": "tile",
+                "hue": "red",
+                "gap": "xs",
+                "when": "$now | times:-1 | add:$red_at | tone:{good:'>0', else:'bad'} | map:{good:false, else:true}"
+              }
+            ],
+            "when": "$status | map:{running:true, else:false}",
+            "gap": "s"
+          },
+          {
+            "column": [
+              {
+                "text": "$left | duration:'clock'",
+                "size": "fill"
+              },
+              {
+                "row": [
+                  {
+                    "text": "$rundown | pick:$current | pick:'title' | default:'Stage timer'",
+                    "size": "xl",
+                    "emphasis": "strong",
+                    "grow": true
+                  },
+                  {
+                    "text": "$status | map:{paused:'Paused', else:'Ready'}",
+                    "size": "s",
+                    "emphasis": "subtle",
+                    "when": "$rundown | count"
+                  }
+                ],
+                "align": "center",
+                "gap": "s"
+              }
+            ],
+            "style": "tile",
+            "hue": "$status | map:{paused:'gray', else:'blue'}",
+            "gap": "xs",
+            "when": "$status | map:{running:false, else:true}"
+          },
+          {
+            "column": [
+              {
+                "text": "$message",
+                "size": "xxl",
+                "emphasis": "strong"
+              }
+            ],
+            "style": "tile",
+            "hue": "indigo",
+            "when": "$message"
+          }
+        ],
+        "gap": "s"
+      }
+    }
+  ],
+  "actions": {
+    "start": {
+      "steps": [
+        {
+          "if": "$left | map:{0:true, null:true, else:false}",
+          "then": [
+            {
+              "set": {
+                "left": "$length"
+              }
+            }
+          ]
+        },
+        {
+          "set": {
+            "ends_at": "$now",
+            "started_at": "$now",
+            "status": "running"
+          }
+        },
+        {
+          "increment": {
+            "ends_at": "$left",
+            "started_at": "$left"
+          }
+        },
+        {
+          "increment": {
+            "started_at": "-$length"
+          }
+        },
+        {
+          "set": {
+            "yellow_at": "$ends_at",
+            "red_at": "$ends_at"
+          }
+        },
+        {
+          "increment": {
+            "yellow_at": "-$yellow",
+            "red_at": "-$red"
+          }
+        }
+      ]
+    },
+    "pause": {
+      "steps": [
+        {
+          "if": "$now | times:-1 | add:$ends_at | tone:{good:'>0', else:'bad'} | map:{good:true, else:false}",
+          "then": [
+            {
+              "set": {
+                "left": "$ends_at"
+              }
+            },
+            {
+              "increment": {
+                "left": "-$now"
+              },
+              "min": 0
+            },
+            {
+              "set": {
+                "ends_at": 0,
+                "yellow_at": 0,
+                "red_at": 0,
+                "status": "paused"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "reset": {
+      "steps": [
+        {
+          "if": "$rundown | pick:$current",
+          "then": [
+            {
+              "set": {
+                "length": "$rundown | pick:$current | pick:'length'"
+              }
+            }
+          ]
+        },
+        {
+          "set": {
+            "left": "$length",
+            "ends_at": 0,
+            "started_at": 0,
+            "yellow_at": 0,
+            "red_at": 0,
+            "status": "idle"
+          }
+        }
+      ]
+    },
+    "next": {
+      "steps": [
+        {
+          "increment": {
+            "current": 1
+          }
+        },
+        {
+          "if": "$rundown | pick:$current",
+          "then": [
+            {
+              "if": "$status | map:{running:true, else:false}",
+              "then": [
+                {
+                  "if": "$rundown | pick:$current",
+                  "then": [
+                    {
+                      "set": {
+                        "length": "$rundown | pick:$current | pick:'length'"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "set": {
+                    "left": "$length",
+                    "ends_at": 0,
+                    "started_at": 0,
+                    "yellow_at": 0,
+                    "red_at": 0,
+                    "status": "idle"
+                  }
+                },
+                {
+                  "if": "$left | map:{0:true, null:true, else:false}",
+                  "then": [
+                    {
+                      "set": {
+                        "left": "$length"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "set": {
+                    "ends_at": "$now",
+                    "started_at": "$now",
+                    "status": "running"
+                  }
+                },
+                {
+                  "increment": {
+                    "ends_at": "$left",
+                    "started_at": "$left"
+                  }
+                },
+                {
+                  "increment": {
+                    "started_at": "-$length"
+                  }
+                },
+                {
+                  "set": {
+                    "yellow_at": "$ends_at",
+                    "red_at": "$ends_at"
+                  }
+                },
+                {
+                  "increment": {
+                    "yellow_at": "-$yellow",
+                    "red_at": "-$red"
+                  }
+                }
+              ],
+              "else": [
+                {
+                  "if": "$rundown | pick:$current",
+                  "then": [
+                    {
+                      "set": {
+                        "length": "$rundown | pick:$current | pick:'length'"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "set": {
+                    "left": "$length",
+                    "ends_at": 0,
+                    "started_at": 0,
+                    "yellow_at": 0,
+                    "red_at": 0,
+                    "status": "idle"
+                  }
+                }
+              ]
+            }
+          ],
+          "else": [
+            {
+              "increment": {
+                "current": -1
+              },
+              "min": 0
+            }
+          ]
+        }
+      ]
+    },
+    "previous": {
+      "steps": [
+        {
+          "increment": {
+            "current": -1
+          },
+          "min": 0
+        },
+        {
+          "if": "$status | map:{running:true, else:false}",
+          "then": [
+            {
+              "if": "$rundown | pick:$current",
+              "then": [
+                {
+                  "set": {
+                    "length": "$rundown | pick:$current | pick:'length'"
+                  }
+                }
+              ]
+            },
+            {
+              "set": {
+                "left": "$length",
+                "ends_at": 0,
+                "started_at": 0,
+                "yellow_at": 0,
+                "red_at": 0,
+                "status": "idle"
+              }
+            },
+            {
+              "if": "$left | map:{0:true, null:true, else:false}",
+              "then": [
+                {
+                  "set": {
+                    "left": "$length"
+                  }
+                }
+              ]
+            },
+            {
+              "set": {
+                "ends_at": "$now",
+                "started_at": "$now",
+                "status": "running"
+              }
+            },
+            {
+              "increment": {
+                "ends_at": "$left",
+                "started_at": "$left"
+              }
+            },
+            {
+              "increment": {
+                "started_at": "-$length"
+              }
+            },
+            {
+              "set": {
+                "yellow_at": "$ends_at",
+                "red_at": "$ends_at"
+              }
+            },
+            {
+              "increment": {
+                "yellow_at": "-$yellow",
+                "red_at": "-$red"
+              }
+            }
+          ],
+          "else": [
+            {
+              "if": "$rundown | pick:$current",
+              "then": [
+                {
+                  "set": {
+                    "length": "$rundown | pick:$current | pick:'length'"
+                  }
+                }
+              ]
+            },
+            {
+              "set": {
+                "left": "$length",
+                "ends_at": 0,
+                "started_at": 0,
+                "yellow_at": 0,
+                "red_at": 0,
+                "status": "idle"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "jump": {
+      "args": {
+        "index": "int"
+      },
+      "steps": [
+        {
+          "set": {
+            "current": "$args.index"
+          }
+        },
+        {
+          "if": "$rundown | pick:$current",
+          "then": [
+            {
+              "set": {
+                "length": "$rundown | pick:$current | pick:'length'"
+              }
+            }
+          ]
+        },
+        {
+          "set": {
+            "left": "$length",
+            "ends_at": 0,
+            "started_at": 0,
+            "yellow_at": 0,
+            "red_at": 0,
+            "status": "idle"
+          }
+        },
+        {
+          "if": "$left | map:{0:true, null:true, else:false}",
+          "then": [
+            {
+              "set": {
+                "left": "$length"
+              }
+            }
+          ]
+        },
+        {
+          "set": {
+            "ends_at": "$now",
+            "started_at": "$now",
+            "status": "running"
+          }
+        },
+        {
+          "increment": {
+            "ends_at": "$left",
+            "started_at": "$left"
+          }
+        },
+        {
+          "increment": {
+            "started_at": "-$length"
+          }
+        },
+        {
+          "set": {
+            "yellow_at": "$ends_at",
+            "red_at": "$ends_at"
+          }
+        },
+        {
+          "increment": {
+            "yellow_at": "-$yellow",
+            "red_at": "-$red"
+          }
+        }
+      ]
+    },
+    "finished": {
+      "steps": [
+        {
+          "if": "$status | map:{running:true, else:false}",
+          "then": [
+            {
+              "set": {
+                "fresh": "$ends_at"
+              }
+            },
+            {
+              "increment": {
+                "fresh": 10
+              }
+            },
+            {
+              "increment": {
+                "fresh": "-$now"
+              },
+              "min": 0
+            },
+            {
+              "if": "$now | times:-1 | add:$ends_at | tone:{good:'>0', else:'bad'} | map:{good:false, else:true}",
+              "then": [
+                {
+                  "if": "$fresh",
+                  "then": [
+                    {
+                      "sound": "alert"
+                    },
+                    {
+                      "if": "$auto",
+                      "then": [
+                        {
+                          "increment": {
+                            "current": 1
+                          }
+                        },
+                        {
+                          "if": "$rundown | pick:$current",
+                          "then": [
+                            {
+                              "if": "$rundown | pick:$current",
+                              "then": [
+                                {
+                                  "set": {
+                                    "length": "$rundown | pick:$current | pick:'length'"
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "set": {
+                                "left": "$length",
+                                "ends_at": 0,
+                                "started_at": 0,
+                                "yellow_at": 0,
+                                "red_at": 0,
+                                "status": "idle"
+                              }
+                            },
+                            {
+                              "if": "$left | map:{0:true, null:true, else:false}",
+                              "then": [
+                                {
+                                  "set": {
+                                    "left": "$length"
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "set": {
+                                "ends_at": "$now",
+                                "started_at": "$now",
+                                "status": "running"
+                              }
+                            },
+                            {
+                              "increment": {
+                                "ends_at": "$left",
+                                "started_at": "$left"
+                              }
+                            },
+                            {
+                              "increment": {
+                                "started_at": "-$length"
+                              }
+                            },
+                            {
+                              "set": {
+                                "yellow_at": "$ends_at",
+                                "red_at": "$ends_at"
+                              }
+                            },
+                            {
+                              "increment": {
+                                "yellow_at": "-$yellow",
+                                "red_at": "-$red"
+                              }
+                            }
+                          ],
+                          "else": [
+                            {
+                              "increment": {
+                                "current": -1
+                              },
+                              "min": 0
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "adjust": {
+      "args": {
+        "by": "int"
+      },
+      "steps": [
+        {
+          "if": "$status | map:{running:true, else:false}",
+          "then": [
+            {
+              "if": "$now | times:-1 | add:$ends_at | tone:{good:'>0', else:'bad'} | map:{good:true, else:false}",
+              "then": [
+                {
+                  "increment": {
+                    "ends_at": "$args.by",
+                    "yellow_at": "$args.by",
+                    "red_at": "$args.by"
+                  }
+                },
+                {
+                  "if": "$now | times:-1 | add:$ends_at | tone:{good:'>0', else:'bad'} | map:{good:false, else:true}",
+                  "then": [
+                    {
+                      "set": {
+                        "ends_at": "$now"
+                      }
+                    },
+                    {
+                      "increment": {
+                        "ends_at": 1
+                      }
+                    }
+                  ]
+                }
+              ],
+              "else": [
+                {
+                  "increment": {
+                    "ends_at": "$args.by",
+                    "yellow_at": "$args.by",
+                    "red_at": "$args.by"
+                  }
+                }
+              ]
+            }
+          ],
+          "else": [
+            {
+              "increment": {
+                "left": "$args.by",
+                "length": "$args.by"
+              },
+              "min": 15
+            }
+          ]
+        }
+      ]
+    },
+    "mark": {
+      "steps": [
+        {
+          "if": "$status | map:{running:true, else:false}",
+          "then": [
+            {
+              "set": {
+                "yellow_at": "$ends_at",
+                "red_at": "$ends_at"
+              }
+            },
+            {
+              "increment": {
+                "yellow_at": "-$yellow",
+                "red_at": "-$red"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "show_message": {
+      "args": {
+        "text": "text"
+      },
+      "steps": [
+        {
+          "set": {
+            "message": "$args.text"
+          }
+        }
+      ]
+    },
+    "send_typed": {
+      "steps": [
+        {
+          "if": "$message_entry",
+          "then": [
+            {
+              "set": {
+                "message": "$message_entry"
+              }
+            },
+            {
+              "set": {
+                "message_entry": ""
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "clear_message": {
+      "steps": [
+        {
+          "set": {
+            "message": ""
+          }
+        }
+      ]
+    },
+    "add_segment": {
+      "steps": [
+        {
+          "if": "$entry_length | seconds",
+          "then": [
+            {
+              "push": {
+                "rundown": {
+                  "id": "{$now}-{$rundown | count}",
+                  "title": "$entry_title | default:'Segment'",
+                  "length": "$entry_length | seconds"
+                }
+              },
+              "at": "end"
+            },
+            {
+              "set": {
+                "entry_title": "",
+                "entry_length": ""
+              }
+            },
+            {
+              "if": "$status | map:{idle:true, else:false}",
+              "then": [
+                {
+                  "if": "$rundown | pick:$current",
+                  "then": [
+                    {
+                      "set": {
+                        "length": "$rundown | pick:$current | pick:'length'"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "set": {
+                    "left": "$length",
+                    "ends_at": 0,
+                    "started_at": 0,
+                    "yellow_at": 0,
+                    "red_at": 0,
+                    "status": "idle"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "remove_segment": {
+      "steps": [
+        {
+          "remove": {
+            "rundown": {
+              "match": {
+                "id": "$args.item.id"
+              }
+            }
+          }
+        },
+        {
+          "if": "$args.index | times:-1 | add:$current | tone:{good:'>0', else:'bad'} | map:{good:true, else:false}",
+          "then": [
+            {
+              "increment": {
+                "current": -1
+              },
+              "min": 0
+            }
+          ],
+          "else": [
+            {
+              "if": "$args.index | times:-1 | add:$current | map:{0:true, else:false}",
+              "then": [
+                {
+                  "set": {
+                    "status": "idle"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "if": "$rundown | pick:$current",
+          "then": [],
+          "else": [
+            {
+              "increment": {
+                "current": -1
+              },
+              "min": 0
+            }
+          ]
+        },
+        {
+          "if": "$status | map:{idle:true, else:false}",
+          "then": [
+            {
+              "if": "$rundown | pick:$current",
+              "then": [
+                {
+                  "set": {
+                    "length": "$rundown | pick:$current | pick:'length'"
+                  }
+                }
+              ]
+            },
+            {
+              "set": {
+                "left": "$length",
+                "ends_at": 0,
+                "started_at": 0,
+                "yellow_at": 0,
+                "red_at": 0,
+                "status": "idle"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "clear_rundown": {
+      "confirm": "Remove every segment from the rundown?",
+      "steps": [
+        {
+          "set": {
+            "rundown": [],
+            "current": 0,
+            "length": 300
+          }
+        },
+        {
+          "if": "$rundown | pick:$current",
+          "then": [
+            {
+              "set": {
+                "length": "$rundown | pick:$current | pick:'length'"
+              }
+            }
+          ]
+        },
+        {
+          "set": {
+            "left": "$length",
+            "ends_at": 0,
+            "started_at": 0,
+            "yellow_at": 0,
+            "red_at": 0,
+            "status": "idle"
+          }
+        }
+      ]
+    }
+  },
+  "views": {
+    "menubar": {
+      "icon": "stopwatch",
+      "label": "{$ends_at | until}{$status | map:{paused:'Paused', idle:'Ready', else:''}}",
+      "label_tone": "$status | map:{running:'accent', else:'neutral'}",
+      "label_icon": "$status | map:{paused:'pause.circle', else:'stopwatch'}",
+      "card": "main",
+      "in_menu": "card"
+    },
+    "floating": {
+      "card": "stage",
+      "width": "wide",
+      "chrome": "none"
+    },
+    "phone": {
+      "tabs": [
+        {
+          "card": "main",
+          "label": "Control",
+          "icon": "slider.horizontal.3"
+        },
+        {
+          "card": "stage",
+          "label": "Stage",
+          "icon": "display"
+        }
+      ]
+    }
+  },
+  "style": {
+    "accent": "#16a34a"
+  }
+}

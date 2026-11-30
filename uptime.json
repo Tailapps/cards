@@ -1,0 +1,71 @@
+{
+  "schema": "tailapps/v0",
+  "app": "uptime",
+  "name": "Uptime",
+  "description": "Checks a website you choose every 30 s; red when it's down or slow. For iPhone alerts: turn on \"Alert my other devices\" on the Mac, then Sync to My Devices. More sites: add a copy for each.",
+  "icon": "waveform.path.ecg",
+  "version": 3,
+  "permissions": ["net:$settings.site", "notify", "inbox:alerts", "send:alerts"],
+  "settings": {
+    "site": { "type": "url", "label": "Website", "required": true },
+    "alert_devices": { "type": "toggle", "label": "Alert my other devices", "default": false }
+  },
+  "state": {
+    "health": { "type": "text", "default": "good" },
+    "alerts": { "type": "list", "default": [] }
+  },
+  "sources": {
+    "site": { "fetch": "$settings.site", "raw": true, "every": 30, "timeout": 10,
+      "on_change": { "action": "check", "watch": "{$site.status | tone:{bad:'=0', good:'<400', else:'bad'}}-{$site.ms | tone:{good:'<1500', else:'bad'}}" } },
+    "incoming": { "inbox": "alerts", "on_receive": "received" }
+  },
+  "cards": [{ "id": "main", "layout": { "column": [
+    { "text": "Enter the website to check in ⋯ › Settings…", "size": "s", "emphasis": "subtle", "when": "$settings.site | default:'none' | map:{none:true, else:false}" },
+    { "row": [
+      { "stat": "$site.ms | number", "label": "Response (ms)", "tone": "$health" },
+      { "spacer": true },
+      { "badge": "$health | map:{good:'Up', else:'Down or slow'}", "tone": "$health" }
+    ], "align": "center", "when": "$site" },
+    { "text": "{$settings.site | split:'/' | pick:1} · HTTP {$site.status} · checked {$meta.site.updated | ago}", "size": "s", "emphasis": "subtle", "when": "$site" },
+    { "text": "$site.error", "tone": "bad", "size": "s", "when": "$site.error" },
+    { "section": "Recent alerts", "collapsible": true, "collapsed": true, "when": "$alerts", "children": [
+      { "list": "$alerts", "limit": 5, "item": { "row": [
+        { "badge": "$item.health | map:{good:'Back up', else:'Down'}", "tone": "$item.health" },
+        { "text": "$item.device | default:'This device'", "size": "s", "grow": true },
+        { "text": "$item.at | ago", "size": "s", "emphasis": "subtle" }
+      ], "align": "center", "gap": "s" } }
+    ] }
+  ], "gap": "m" } }],
+  "actions": {
+    "check": { "steps": [
+      { "set": { "health": "$args.value | map:{good-good:'good', else:'bad'}" } },
+      { "if": "$health | map:{bad:true, else:false}", "then": [
+        { "if": "$args.previous | default:'good-good' | map:{good-good:true, else:false}", "then": [
+          { "notify": { "title": "{$settings.site | split:'/' | pick:1} is down or slow", "body": "HTTP {$site.status} in {$site.ms} ms" } },
+          { "push": { "alerts": { "health": "bad", "device": "", "at": "$now" } }, "max": 20 },
+          { "if": "$settings.alert_devices", "then": [
+            { "send": { "alerts": { "health": "bad", "status": "$site.status", "ms": "$site.ms", "at": "$now" } }, "alert": "{$settings.site | split:'/' | pick:1} is down or slow" }
+          ] }
+        ] }
+      ], "else": [
+        { "if": "$args.previous | default:'good-good' | map:{good-good:false, else:true}", "then": [
+          { "push": { "alerts": { "health": "good", "device": "", "at": "$now" } }, "max": 20 },
+          { "if": "$settings.alert_devices", "then": [
+            { "send": { "alerts": { "health": "good", "status": "$site.status", "ms": "$site.ms", "at": "$now" } }, "alert": "{$settings.site | split:'/' | pick:1} is back up" }
+          ] }
+        ] }
+      ] }
+    ] },
+    "received": { "steps": [
+      { "if": "$args.event.health", "then": [
+        { "push": { "alerts": { "health": "$args.event.health | map:{good:'good', else:'bad'}", "device": "$args.from", "at": "$args.event.at" } }, "max": 20 }
+      ] }
+    ] }
+  },
+  "views": {
+    "menubar": { "icon": "waveform.path.ecg", "card": "main", "in_menu": "row",
+      "label": "{$health | map:{good:'', else:'Down · '}}{$site.ms} ms",
+      "label_tone": "$health",
+      "label_icon": "$health | map:{good:'waveform.path.ecg', else:'exclamationmark.triangle.fill'}" }
+  }
+}

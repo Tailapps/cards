@@ -1,0 +1,496 @@
+{
+  "schema": "tailapps/v0",
+  "app": "timelapse",
+  "name": "Timelapse",
+  "description": "Takes a screenshot of your Mac every few seconds into a folder, then makes them into a video with ffmpeg. Start and stop it from your iPhone, and see how many frames it has.",
+  "icon": "timelapse",
+  "version": 1,
+  "requires": [
+    {
+      "cli": "ffmpeg",
+      "install": "brew install ffmpeg",
+      "check": [
+        "ffmpeg",
+        "-version"
+      ]
+    }
+  ],
+  "permissions": [
+    "screen.capture",
+    "files.write:dest",
+    "power.control",
+    "cli:ffmpeg",
+    "inbox:cmd",
+    "send:cmd",
+    "notify"
+  ],
+  "settings": {
+    "dest": {
+      "type": "folder",
+      "label": "Save frames and videos to",
+      "default": "~/Movies/Timelapse",
+      "create": true,
+      "required": true,
+      "platforms": [
+        "macos"
+      ]
+    }
+  },
+  "state": {
+    "phase": {
+      "type": "text",
+      "default": "idle",
+      "sync": true
+    },
+    "every": {
+      "type": "number",
+      "default": 10,
+      "sync": true
+    },
+    "count": {
+      "type": "number",
+      "default": 0,
+      "sync": true
+    },
+    "started_at": {
+      "type": "number",
+      "default": 0,
+      "sync": true
+    },
+    "next_at": {
+      "type": "number",
+      "default": 0,
+      "sync": true
+    },
+    "last_video": {
+      "type": "text",
+      "default": ""
+    }
+  },
+  "sources": {
+    "cmd": {
+      "inbox": "cmd",
+      "on_receive": "asked",
+      "platforms": [
+        "macos"
+      ]
+    }
+  },
+  "actions": {
+    "start": {
+      "runs_on": [
+        "macos"
+      ],
+      "steps": [
+        {
+          "set": {
+            "phase": "running",
+            "count": 0,
+            "started_at": "$now",
+            "next_at": "$now"
+          }
+        },
+        {
+          "increment": {
+            "next_at": "$every"
+          }
+        },
+        {
+          "awake.start": {
+            "display": true,
+            "minutes": 480
+          }
+        }
+      ]
+    },
+    "stop": {
+      "runs_on": [
+        "macos"
+      ],
+      "steps": [
+        {
+          "set": {
+            "phase": "idle",
+            "next_at": 0
+          }
+        },
+        {
+          "awake.stop": {}
+        },
+        {
+          "toast": "{$count} frames saved"
+        }
+      ]
+    },
+    "shoot": {
+      "runs_on": [
+        "macos"
+      ],
+      "steps": [
+        {
+          "if": "$phase | map:{running:true, else:false}",
+          "then": [
+            {
+              "screen.capture": {
+                "mode": "screen"
+              },
+              "as": "img"
+            },
+            {
+              "files.save": {
+                "data": "$img",
+                "to": "$settings.dest",
+                "name": "tl-{$started_at}-{$now}.png"
+              }
+            },
+            {
+              "increment": {
+                "count": 1
+              }
+            },
+            {
+              "if": "$count | tone:{good:'>=3000', else:'bad'} | map:{good:true, else:false}",
+              "then": [
+                {
+                  "set": {
+                    "phase": "idle",
+                    "next_at": 0
+                  }
+                },
+                {
+                  "awake.stop": {}
+                },
+                {
+                  "notify": {
+                    "title": "Timelapse stopped",
+                    "body": "3,000 frames: make the video, then start a new one"
+                  }
+                }
+              ],
+              "else": [
+                {
+                  "set": {
+                    "next_at": "$now"
+                  }
+                },
+                {
+                  "increment": {
+                    "next_at": "$every"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "make_video": {
+      "runs_on": [
+        "macos"
+      ],
+      "job": true,
+      "timeout": 900,
+      "steps": [
+        {
+          "cli": "ffmpeg",
+          "cwd": "$settings.dest",
+          "timeout": 600,
+          "args": [
+            "-y",
+            "-loglevel",
+            "error",
+            "-framerate",
+            "24",
+            "-pattern_type",
+            "glob",
+            "-i",
+            "tl-{$started_at}-*.png",
+            "-vf",
+            "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+            "-c:v",
+            "libx264",
+            "-pix_fmt",
+            "yuv420p",
+            "timelapse-{$started_at}.mp4"
+          ]
+        },
+        {
+          "set": {
+            "last_video": "timelapse-{$started_at}.mp4"
+          }
+        },
+        {
+          "notify": {
+            "title": "Timelapse ready",
+            "body": "timelapse-{$started_at}.mp4 is in your Timelapse folder"
+          }
+        }
+      ]
+    },
+    "set_every": {
+      "steps": [
+        {
+          "set": {
+            "every": "$args.value"
+          }
+        }
+      ]
+    },
+    "ask": {
+      "args": {
+        "do": "enum:start|stop"
+      },
+      "steps": [
+        {
+          "send": {
+            "cmd": {
+              "do": "$args.do",
+              "at": "$now"
+            }
+          }
+        },
+        {
+          "haptic": "light"
+        }
+      ]
+    },
+    "asked": {
+      "runs_on": [
+        "macos"
+      ],
+      "steps": [
+        {
+          "if": "$args.event.at | times:-1 | add:$now | tone:{good:'<=120', else:'bad'} | map:{good:true, else:false}",
+          "then": [
+            {
+              "if": "$args.event.do | map:{start:true, else:false}",
+              "then": [
+                {
+                  "if": "$phase | map:{running:false, else:true}",
+                  "then": [
+                    {
+                      "set": {
+                        "phase": "running",
+                        "count": 0,
+                        "started_at": "$now",
+                        "next_at": "$now"
+                      }
+                    },
+                    {
+                      "increment": {
+                        "next_at": "$every"
+                      }
+                    },
+                    {
+                      "awake.start": {
+                        "display": true,
+                        "minutes": 480
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "if": "$args.event.do | map:{stop:true, else:false}",
+              "then": [
+                {
+                  "set": {
+                    "phase": "idle",
+                    "next_at": 0
+                  }
+                },
+                {
+                  "awake.stop": {}
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "column": [
+              {
+                "row": [
+                  {
+                    "stat": "$count",
+                    "label": "frames",
+                    "size": "xxl",
+                    "grow": true
+                  },
+                  {
+                    "row": [
+                      {
+                        "timer": "$next_at",
+                        "mode": "until",
+                        "format": "short",
+                        "on_end": "shoot"
+                      }
+                    ],
+                    "when": "$phase | map:{running:true, else:false}"
+                  }
+                ],
+                "align": "center",
+                "gap": "s"
+              },
+              {
+                "text": "Running for {$started_at | ago} · one frame every {$every | duration}",
+                "size": "s",
+                "when": "$phase | map:{running:true, else:false}"
+              },
+              {
+                "text": "A video plays {$count | times:0.0416666667 | round:1} seconds at 24 frames a second",
+                "size": "s",
+                "emphasis": "subtle",
+                "when": "$count"
+              }
+            ],
+            "style": "tile",
+            "hue": "$phase | map:{running:'red', else:'gray'}",
+            "gap": "xs"
+          },
+          {
+            "grid": [
+              {
+                "button": "Start",
+                "icon": "record.circle",
+                "on": "start",
+                "style": "primary",
+                "size": "l",
+                "when": "$phase | map:{running:false, else:true}"
+              },
+              {
+                "button": "Stop",
+                "icon": "stop.fill",
+                "on": "stop",
+                "style": "destructive",
+                "size": "l",
+                "when": "$phase | map:{running:true, else:false}"
+              },
+              {
+                "button": "Make video",
+                "icon": "film",
+                "on": "make_video",
+                "size": "l",
+                "disabled": "$running.make_video",
+                "when": "$phase | map:{running:false, else:true}"
+              }
+            ],
+            "columns": 2,
+            "gap": "s",
+            "platforms": [
+              "macos"
+            ]
+          },
+          {
+            "grid": [
+              {
+                "button": "Start on my Mac",
+                "icon": "record.circle",
+                "on": "ask",
+                "args": {
+                  "do": "start"
+                },
+                "style": "primary",
+                "size": "l",
+                "span": 2,
+                "when": "$phase | map:{running:false, else:true}"
+              },
+              {
+                "button": "Stop on my Mac",
+                "icon": "stop.fill",
+                "on": "ask",
+                "args": {
+                  "do": "stop"
+                },
+                "style": "destructive",
+                "size": "l",
+                "span": 2,
+                "when": "$phase | map:{running:true, else:false}"
+              }
+            ],
+            "columns": 2,
+            "gap": "s",
+            "platforms": [
+              "ios"
+            ]
+          },
+          {
+            "progress": "$job.make_video.progress",
+            "label": "Making the video",
+            "when": "$running.make_video",
+            "platforms": [
+              "macos"
+            ]
+          },
+          {
+            "text": "Made {$last_video}",
+            "size": "s",
+            "emphasis": "subtle",
+            "when": "$last_video",
+            "platforms": [
+              "macos"
+            ]
+          },
+          {
+            "field": "One frame every",
+            "type": "segmented",
+            "value": "$every",
+            "on_change": "set_every",
+            "options": [
+              {
+                "label": "2 s",
+                "value": 2
+              },
+              {
+                "label": "5 s",
+                "value": 5
+              },
+              {
+                "label": "10 s",
+                "value": 10
+              },
+              {
+                "label": "30 s",
+                "value": 30
+              },
+              {
+                "label": "1 min",
+                "value": 60
+              }
+            ]
+          },
+          {
+            "text": "Your Mac stays awake while it runs. On the iPhone you only start and stop it.",
+            "size": "s",
+            "emphasis": "subtle"
+          }
+        ],
+        "gap": "m"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "timelapse",
+      "label": "{$phase | map:{running:'● ', else:''}}{$count} frames",
+      "label_tone": "$phase | map:{running:'bad', else:'neutral'}",
+      "label_icon": "$phase | map:{running:'record.circle', else:'timelapse'}",
+      "card": "main"
+    },
+    "floating": {
+      "card": "main",
+      "width": "narrow"
+    }
+  },
+  "style": {
+    "accent": "#dc2626"
+  }
+}

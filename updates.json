@@ -1,0 +1,376 @@
+{
+  "schema": "tailapps/v0",
+  "app": "updates",
+  "name": "Updates",
+  "description": "What's out of date on this Mac: Homebrew formulae and apps, and macOS, with Upgrade for Homebrew. Checks every few hours; the iPhone sees the list.",
+  "icon": "arrow.down.app",
+  "version": 1,
+  "requires": [
+    {
+      "cli": "brew",
+      "install": "See https://brew.sh",
+      "check": [
+        "brew",
+        "--version"
+      ]
+    }
+  ],
+  "permissions": [
+    "cli:brew outdated",
+    "cli:brew update",
+    "cli:brew upgrade",
+    "script:shape.sh",
+    "script:macos.sh",
+    "files.write:brew",
+    "notify"
+  ],
+  "settings": {
+    "brew": {
+      "type": "folder",
+      "label": "Homebrew folder (lets Upgrade write there)",
+      "default": "/opt/homebrew",
+      "platforms": [
+        "macos"
+      ]
+    }
+  },
+  "scripts": {
+    "shape.sh": "#!/bin/sh\n# Turns `brew outdated --json=v2` ($1) into one list: [{ \"name\", \"current\", \"latest\", \"source\": \"brew\" | \"pinned\" | \"cask\", \"id\" }].\nprintf '%s' \"$1\" | jq -c '\n  [((.formulae // [])[] | { name, current: (.installed_versions | last), latest: .current_version, source: (if .pinned then \"pinned\" else \"brew\" end), id: .name }),\n   ((.casks // [])[] | { name, current: (.installed_versions | if type == \"array\" then last else . end), latest: .current_version, source: \"cask\", id: .name })]'\n",
+    "macos.sh": "#!/bin/sh\n# macOS updates from Software Update, as JSON: [{ \"name\", \"latest\", \"source\": \"macos\" }]. Slow: it asks Apple's servers.\n/usr/sbin/softwareupdate --list 2>&1 \\\n  | sed -n 's/^[[:space:]]*Title: \\(.*\\), Version: \\([^,]*\\),.*/\\1\t\\2/p' \\\n  | jq -Rsc 'split(\"\\n\") | map(select(length > 0) | split(\"\\t\") | { name: .[0], latest: .[1], source: \"macos\" })'\n"
+  },
+  "state": {
+    "summary": {
+      "type": "list",
+      "default": [],
+      "sync": true
+    },
+    "checked_at": {
+      "type": "number",
+      "default": 0,
+      "sync": true
+    },
+    "macos": {
+      "type": "list",
+      "default": [],
+      "sync": true
+    },
+    "macos_at": {
+      "type": "number",
+      "default": 0,
+      "sync": true
+    },
+    "seen": {
+      "type": "number",
+      "default": 0
+    }
+  },
+  "sources": {
+    "outdated": {
+      "cli": "brew",
+      "args": [
+        "outdated",
+        "--json=v2"
+      ],
+      "env": {
+        "HOMEBREW_NO_AUTO_UPDATE": "1",
+        "HOMEBREW_NO_ENV_HINTS": "1"
+      },
+      "every": 10800,
+      "on": "open",
+      "timeout": 120,
+      "platforms": [
+        "macos"
+      ],
+      "on_change": {
+        "action": "listed",
+        "watch": "{$outdated | json:'line'}"
+      }
+    }
+  },
+  "actions": {
+    "listed": {
+      "runs_on": [
+        "macos"
+      ],
+      "steps": [
+        {
+          "script": "shape.sh",
+          "args": [
+            "$outdated | json"
+          ],
+          "timeout": 20,
+          "as": "items"
+        },
+        {
+          "set": {
+            "summary": "$items",
+            "checked_at": "$now"
+          }
+        },
+        {
+          "if": "$items | count | times:-1 | add:$seen | tone:{good:'<0', else:'bad'} | map:{good:true, else:false}",
+          "then": [
+            {
+              "notify": {
+                "title": "{$items | count} updates waiting",
+                "body": "{$items | pluck:'name' | limit:4 | join}"
+              }
+            }
+          ]
+        },
+        {
+          "set": {
+            "seen": "$items | count"
+          }
+        }
+      ]
+    },
+    "check": {
+      "runs_on": [
+        "macos"
+      ],
+      "timeout": 300,
+      "steps": [
+        {
+          "cli": "brew",
+          "args": [
+            "update",
+            "--quiet"
+          ],
+          "cwd": "$settings.brew",
+          "timeout": 240
+        },
+        {
+          "refresh": "outdated"
+        },
+        {
+          "toast": "Checked Homebrew"
+        }
+      ]
+    },
+    "check_macos": {
+      "runs_on": [
+        "macos"
+      ],
+      "timeout": 240,
+      "steps": [
+        {
+          "script": "macos.sh",
+          "timeout": 200,
+          "as": "found"
+        },
+        {
+          "set": {
+            "macos": "$found",
+            "macos_at": "$now"
+          }
+        },
+        {
+          "toast": "{$found | count} macOS updates"
+        }
+      ]
+    },
+    "upgrade": {
+      "args": {
+        "name": "text"
+      },
+      "runs_on": [
+        "macos"
+      ],
+      "timeout": 660,
+      "confirm": "Upgrade {$args.name} with Homebrew?",
+      "steps": [
+        {
+          "cli": "brew",
+          "args": [
+            "upgrade",
+            "$args.name"
+          ],
+          "cwd": "$settings.brew",
+          "timeout": 600
+        },
+        {
+          "refresh": "outdated"
+        },
+        {
+          "toast": "Upgraded {$args.name}"
+        }
+      ]
+    },
+    "upgrade_all": {
+      "runs_on": [
+        "macos"
+      ],
+      "timeout": 660,
+      "job": true,
+      "confirm": "Upgrade every Homebrew formula that isn't pinned?",
+      "steps": [
+        {
+          "cli": "brew",
+          "args": [
+            "upgrade",
+            "--formula"
+          ],
+          "cwd": "$settings.brew",
+          "timeout": 600
+        },
+        {
+          "refresh": "outdated"
+        },
+        {
+          "notify": {
+            "title": "Homebrew upgraded",
+            "body": "Every formula that isn't pinned is upgraded"
+          }
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "row": [
+              {
+                "stat": "$summary | count",
+                "label": "Updates waiting",
+                "size": "xl",
+                "tone": "$summary | count | tone:{good:'=0', else:'warn'}"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "stat": "$macos | count",
+                "label": "macOS",
+                "when": "$macos_at"
+              }
+            ],
+            "align": "start"
+          },
+          {
+            "badge": "Upgrading Homebrew",
+            "busy": true,
+            "tone": "accent",
+            "when": "$running.upgrade_all",
+            "platforms": [
+              "macos"
+            ]
+          },
+          {
+            "column": [
+              {
+                "list": "$macos",
+                "item": {
+                  "cell": "$item.name",
+                  "subtitle": "Version {$item.latest} · in System Settings › Software Update",
+                  "leading": {
+                    "icon": "apple.logo",
+                    "hue": "gray"
+                  }
+                }
+              }
+            ],
+            "style": "inset",
+            "when": "$macos | count"
+          },
+          {
+            "column": [
+              {
+                "list": "$summary",
+                "empty": "Everything is up to date.",
+                "item": {
+                  "cell": "$item.name",
+                  "subtitle": "{$item.source | map:{brew:'Homebrew', pinned:'Homebrew, pinned', cask:'Homebrew app', macos:'macOS', else:''}} · {$item.current} → {$item.latest}",
+                  "leading": {
+                    "icon": "$item.source | map:{pinned:'pin', cask:'macwindow', else:'shippingbox'}",
+                    "hue": "$item.source | map:{cask:'purple', else:'orange'}"
+                  },
+                  "trailing": {
+                    "button": "Upgrade {$item.name}",
+                    "icon": "arrow.down.circle",
+                    "icon_only": true,
+                    "style": "plain",
+                    "on": "upgrade",
+                    "args": {
+                      "name": "$item.id"
+                    },
+                    "disabled": "$running.upgrade",
+                    "when": "$item.source | map:{brew:true, else:false}",
+                    "platforms": [
+                      "macos"
+                    ]
+                  }
+                }
+              }
+            ],
+            "style": "inset"
+          },
+          {
+            "text": "Homebrew apps update from their own app or with brew upgrade --cask. Upgrade needs your Homebrew folder picked in Settings.",
+            "size": "s",
+            "emphasis": "subtle",
+            "platforms": [
+              "macos"
+            ]
+          }
+        ],
+        "gap": "m"
+      },
+      "footer": {
+        "row": [
+          {
+            "text": "Checked {$checked_at | ago}",
+            "size": "s",
+            "emphasis": "subtle",
+            "when": "$checked_at"
+          },
+          {
+            "spacer": true
+          },
+          {
+            "menu": "Check",
+            "icon": "arrow.clockwise",
+            "on": "check",
+            "platforms": [
+              "macos"
+            ],
+            "items": [
+              {
+                "label": "Check Homebrew",
+                "on": "check"
+              },
+              {
+                "label": "Check macOS (slow)",
+                "on": "check_macos"
+              },
+              {
+                "label": "Upgrade all Homebrew formulae",
+                "on": "upgrade_all"
+              }
+            ]
+          }
+        ],
+        "align": "center"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "arrow.down.app",
+      "label": "{$summary | count} updates",
+      "label_tone": "$summary | count | tone:{neutral:'=0', else:'warn'}",
+      "card": "main",
+      "in_menu": "row"
+    },
+    "floating": {
+      "card": "main",
+      "width": "default"
+    }
+  },
+  "style": {
+    "accent": "#d97706"
+  }
+}

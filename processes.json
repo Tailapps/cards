@@ -1,0 +1,128 @@
+{
+  "schema": "tailapps/v0",
+  "app": "processes",
+  "name": "Busy Processes",
+  "description": "The eight busiest processes on this Mac by CPU, with memory, updated every 10 seconds while the card is open. Quit one of yours in a click. Mac only.",
+  "icon": "cpu",
+  "version": 1,
+  "permissions": [
+    "script:procs.sh",
+    "script:quit.sh"
+  ],
+  "sources": {
+    "procs": {
+      "script": "procs.sh",
+      "every": 10,
+      "on": "open"
+    }
+  },
+  "actions": {
+    "refresh": {
+      "steps": [
+        {
+          "refresh": "procs"
+        }
+      ]
+    },
+    "quit": {
+      "args": {
+        "pid": "int:1-99999999",
+        "name": "text"
+      },
+      "confirm": "Quit {$args.name}? Unsaved work in it may be lost.",
+      "steps": [
+        {
+          "script": "quit.sh",
+          "args": [
+            "$args.pid"
+          ]
+        },
+        {
+          "refresh": "procs"
+        },
+        {
+          "toast": "Asked {$args.name} to quit"
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "column": [
+              {
+                "list": "$procs",
+                "empty": "Nothing busy right now",
+                "item": {
+                  "cell": "$item.name",
+                  "subtitle": "CPU {$item.cpu | percent:0} · {$item.memory | bytes}",
+                  "status": "$item.cpu | tone:{bad:'>=0.8', warn:'>=0.3', else:'neutral'}",
+                  "trailing": {
+                    "button": "Quit {$item.name}",
+                    "icon": "xmark.circle",
+                    "icon_only": true,
+                    "style": "plain",
+                    "on": "quit",
+                    "args": {
+                      "pid": "$item.pid",
+                      "name": "$item.name"
+                    },
+                    "when": "$item.mine",
+                    "disabled": "$running.quit"
+                  }
+                }
+              }
+            ],
+            "style": "inset"
+          },
+          {
+            "text": "CPU 100% is one core. Quit asks politely (like ⌘Q), and only your own processes show the button.",
+            "size": "s",
+            "emphasis": "subtle"
+          }
+        ],
+        "gap": "m"
+      },
+      "footer": {
+        "row": [
+          {
+            "text": "{$procs | count} processes",
+            "size": "s",
+            "emphasis": "subtle",
+            "grow": true
+          },
+          {
+            "button": "Refresh",
+            "icon": "arrow.clockwise",
+            "icon_only": true,
+            "style": "plain",
+            "on": "refresh",
+            "disabled": "$running.refresh"
+          }
+        ],
+        "align": "center"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "cpu",
+      "label": "{$procs | pick:0 | pick:'name'}",
+      "card": "main"
+    },
+    "floating": {
+      "card": "main",
+      "width": "default"
+    }
+  },
+  "scripts": {
+    "procs.sh": "#!/bin/sh\n# The busiest processes on this Mac by CPU, as JSON: [{ \"pid\", \"name\", \"cpu\" (1 = one core), \"memory\" (bytes), \"mine\" }].\n# TailApps' own process ($TAILAPPS_PID) is left out: apps can't stop TailApps.\nme=$(/usr/bin/id -u)\n/bin/ps -Aco pid=,uid=,pcpu=,rss=,comm= -r | awk -v self=\"$TAILAPPS_PID\" -v me=\"$me\" '\n  $1 != self && n < 8 {\n    pid = $1; uid = $2; cpu = $3; rss = $4\n    $1 = \"\"; $2 = \"\"; $3 = \"\"; $4 = \"\"\n    name = $0; sub(/^ +/, \"\", name); gsub(/[\"\\\\]/, \"\", name)\n    printf \"%s{\\\"pid\\\":%s,\\\"name\\\":\\\"%s\\\",\\\"cpu\\\":%s,\\\"memory\\\":%d,\\\"mine\\\":%s}\", (n++ ? \",\" : \"[\"), pid, name, cpu / 100, rss * 1024, (uid == me ? \"true\" : \"false\")\n  }\n  END { print (n ? \"]\" : \"[]\") }'\n",
+    "quit.sh": "#!/bin/sh\n# Ask process $1 to quit (SIGTERM). Only your own processes; never TailApps itself.\ncase \"$1\" in ''|*[!0-9]*) echo \"Not a process id: $1\" >&2; exit 1 ;; esac\n[ \"$1\" = \"$TAILAPPS_PID\" ] && { echo \"TailApps can't be stopped from a card\" >&2; exit 1; }\nkill -TERM \"$1\"\n"
+  },
+  "style": {
+    "accent": "#0891b2"
+  }
+}

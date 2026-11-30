@@ -41,6 +41,10 @@ Other ways to install it are in the [docs](https://tailapps.com/docs/skills). Th
 | [Pomodoro](pomodoro.json) | A focus timer with short and long breaks and a notification when each ends, on your Mac or iPhone. To share one timer, turn on "Share the timer" on each device, then Sync to My Devices. |
 | [Year Progress](year-progress.json) | How much of the year has gone, as a big number and a bar, with the day of the year and the days left, plus this quarter, month, week and today. Show the year's % in your menu bar. Needs TailApps with the `through` formatter. |
 | [Stage Timer](stage-timer.json) | A timer for talks: a rundown of timed segments, a big countdown that turns green, yellow and red and counts overtime, and messages for the speaker. Run it on one device and show it big on another: turn on Sync to My Devices on both. |
+| [Subscriptions](subscriptions.json) | Every subscription with its price, cycle and next renewal, what they cost a month and a year, and a reminder two days before each renews. Synced between your Mac and iPhone. |
+| [Countdowns](countdowns.json) | Days to the dates that matter, a trip, a launch, a birthday, as coloured tiles with a bar that fills from the day you added them, with a notification on the day. Synced between your Mac and iPhone. |
+| [Take a Break](breaks.json) | A nudge every 20 to 60 minutes to rest your eyes, stand up and stretch, with snooze and skip. Stepping away from the Mac counts as a break. Synced to your iPhone. |
+| [Time Log](time-log.json) | Tap a project to start its timer, Stop when you're done. The running timer in the menu bar, totals per project and every entry, on your Mac and iPhone; export as JSON on the Mac. |
 
 ### Tools
 
@@ -69,6 +73,9 @@ Other ways to install it are in the [docs](https://tailapps.com/docs/skills). Th
 | [Dictate](dictate.json) | Hold a shortcut on the Mac (or tap Record on the iPhone), speak, let go: your words become text on your clipboard. Turn on Share and Sync to My Devices to see them on your other devices. |
 | [Transcribe a File](transcribe-file.json) | Drop a voice memo or any audio file (on iPhone, tap to choose one) and get its text, made on this device. Copy it with one click. |
 | [Now Playing](now-playing.json) | What Music or Spotify is playing on your Mac, with the cover, live progress and play, pause and skip. Your iPhone shows and controls it too: turn on Sync to My Devices on both. Needs TailApps with the `media` source. |
+| [Soundboard](soundboard.json) | Nine pads that play sounds on your Mac, macOS's own or files from a folder you pick, plus a line for the Mac to say out loud. Tap them on your iPhone and the Mac plays them. |
+| [Looks](looks.json) | Save wallpapers as named looks, like Focus or Evening, and switch every screen of your Mac to one in a click, from the Mac or your iPhone. |
+| [Timelapse](timelapse.json) | A screenshot of your Mac every few seconds into a folder, then a video with ffmpeg. Start and stop it from your iPhone too. Needs ffmpeg (`brew install ffmpeg`). |
 
 ### Across devices
 
@@ -96,12 +103,17 @@ Other ways to install it are in the [docs](https://tailapps.com/docs/skills). Th
 | [Ports](ports.json) | What is listening on this computer's TCP ports, with a Kill button. A tool for this computer only, so it doesn't sync. |
 | [VM Board](vm-board.json) | Your VMPal VMs with Start, Stop, Open and a Peek screenshot, from your Mac. For your iPhone, turn on Show on my iPhone and Sync to My Devices: it starts, stops and peeks at VMs via your Mac. |
 | [Debug Feed](debug-feed.json) | A live feed of what your code sends it: messages, values as JSON, SQL with timings and tables, labelled and coloured. Search, filter, pause, pin and copy. Mac only. Any language can post JSON to 127.0.0.1:47312; a shell sender and a curl recipe are in [debug-feed-senders](debug-feed-senders/). |
+| [Repos](repos.json) | Every git repository in your code folder with its branch, changes and commits to push or pull, plus Fetch, Pull and Push. Pushing to main or production asks for Touch ID. The iPhone can look and ask the Mac to pull. |
+| [Updates](updates.json) | What's out of date on this Mac: Homebrew formulae and apps and macOS, with Upgrade for Homebrew. The iPhone sees the list. |
+| [Dev Clean-up](dev-cleanup.json) | How much space Xcode, simulators, Homebrew, package caches and node_modules take, and a Clean button for each. Everything cleaned is rebuilt when needed. Mac only. |
+| [App Ranks](app-ranks.json) | Where your app sits in the App Store's top 100, country by country, checked every hour on your Mac, with a notification when its best rank moves. The iPhone sees it too. |
 
 ### System
 
 | Card | What it does |
 | --- | --- |
 | [System Monitor](system-monitor.json) | CPU, GPU, memory and disk for this Mac, as gauges and a breakdown that update every 10 seconds. Mac only, with no script. |
+| [Busy Processes](processes.json) | The eight busiest processes on this Mac by CPU, with memory, and Quit for your own. Mac only. |
 | [System Controls](system-controls.json) | Sound, microphone, Wi-Fi, Bluetooth, network and power with a native control for every change, using the built-in system controls (no scripts). Mac only. |
 | [Device Status](device-status.json) | This device's battery, connection and basics at a glance, on the Mac and iPhone alike, with no script. |
 | [Battery](battery.json) | Your battery in the menu bar with its health, cycles and temperature, your AirPods, mouse and keyboard, and alerts when it's low, charged enough or the charger goes in or out. |

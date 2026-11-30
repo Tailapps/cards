@@ -1,0 +1,908 @@
+{
+  "schema": "tailapps/v0",
+  "app": "soundboard",
+  "name": "Soundboard",
+  "description": "Nine pads that play sounds on your Mac: macOS's own or files from a folder you pick, plus a line for the Mac to say out loud. Tap them on your iPhone and the Mac plays them.",
+  "icon": "square.grid.3x3.fill",
+  "version": 1,
+  "permissions": [
+    "cli:afplay",
+    "cli:killall afplay",
+    "speak",
+    "files.read:sounds",
+    "inbox:play",
+    "send:play"
+  ],
+  "settings": {
+    "sounds": {
+      "type": "folder",
+      "label": "Folder with your own sounds",
+      "default": "~/Music/Soundboard",
+      "create": true,
+      "platforms": [
+        "macos"
+      ]
+    }
+  },
+  "state": {
+    "pads": {
+      "type": "list",
+      "default": [
+        {
+          "id": "1",
+          "label": "Glass",
+          "path": "/System/Library/Sounds/Glass.aiff"
+        },
+        {
+          "id": "2",
+          "label": "Hero",
+          "path": "/System/Library/Sounds/Hero.aiff"
+        },
+        {
+          "id": "3",
+          "label": "Funk",
+          "path": "/System/Library/Sounds/Funk.aiff"
+        },
+        {
+          "id": "4",
+          "label": "Ping",
+          "path": "/System/Library/Sounds/Ping.aiff"
+        },
+        {
+          "id": "5",
+          "label": "Submarine",
+          "path": "/System/Library/Sounds/Submarine.aiff"
+        },
+        {
+          "id": "6",
+          "label": "Purr",
+          "path": "/System/Library/Sounds/Purr.aiff"
+        },
+        {
+          "id": "7",
+          "label": "Bottle",
+          "path": "/System/Library/Sounds/Bottle.aiff"
+        },
+        {
+          "id": "8",
+          "label": "Frog",
+          "path": "/System/Library/Sounds/Frog.aiff"
+        },
+        {
+          "id": "9",
+          "label": "Sosumi",
+          "path": "/System/Library/Sounds/Sosumi.aiff"
+        }
+      ],
+      "sync": true
+    },
+    "library": {
+      "type": "list",
+      "default": [
+        {
+          "name": "Basso",
+          "path": "/System/Library/Sounds/Basso.aiff"
+        },
+        {
+          "name": "Blow",
+          "path": "/System/Library/Sounds/Blow.aiff"
+        },
+        {
+          "name": "Bottle",
+          "path": "/System/Library/Sounds/Bottle.aiff"
+        },
+        {
+          "name": "Frog",
+          "path": "/System/Library/Sounds/Frog.aiff"
+        },
+        {
+          "name": "Funk",
+          "path": "/System/Library/Sounds/Funk.aiff"
+        },
+        {
+          "name": "Glass",
+          "path": "/System/Library/Sounds/Glass.aiff"
+        },
+        {
+          "name": "Hero",
+          "path": "/System/Library/Sounds/Hero.aiff"
+        },
+        {
+          "name": "Morse",
+          "path": "/System/Library/Sounds/Morse.aiff"
+        },
+        {
+          "name": "Ping",
+          "path": "/System/Library/Sounds/Ping.aiff"
+        },
+        {
+          "name": "Pop",
+          "path": "/System/Library/Sounds/Pop.aiff"
+        },
+        {
+          "name": "Purr",
+          "path": "/System/Library/Sounds/Purr.aiff"
+        },
+        {
+          "name": "Sosumi",
+          "path": "/System/Library/Sounds/Sosumi.aiff"
+        },
+        {
+          "name": "Submarine",
+          "path": "/System/Library/Sounds/Submarine.aiff"
+        },
+        {
+          "name": "Tink",
+          "path": "/System/Library/Sounds/Tink.aiff"
+        }
+      ],
+      "sync": true
+    },
+    "line": {
+      "type": "text",
+      "default": ""
+    },
+    "last": {
+      "type": "text",
+      "default": "",
+      "sync": true
+    },
+    "waiting": {
+      "type": "bool",
+      "default": false
+    },
+    "found": {
+      "type": "list",
+      "default": []
+    },
+    "asked": {
+      "type": "text",
+      "default": ""
+    }
+  },
+  "sources": {
+    "play": {
+      "inbox": "play",
+      "on_receive": "asked",
+      "platforms": [
+        "macos"
+      ]
+    }
+  },
+  "actions": {
+    "play": {
+      "args": {
+        "path": "text",
+        "label": "text"
+      },
+      "runs_on": [
+        "macos"
+      ],
+      "timeout": 40,
+      "steps": [
+        {
+          "set": {
+            "last": "$args.label"
+          }
+        },
+        {
+          "cli": "afplay",
+          "args": [
+            "$args.path"
+          ],
+          "timeout": 30
+        }
+      ]
+    },
+    "stop": {
+      "runs_on": [
+        "macos"
+      ],
+      "steps": [
+        {
+          "cli": "killall",
+          "args": [
+            "afplay"
+          ],
+          "timeout": 5
+        }
+      ]
+    },
+    "say": {
+      "runs_on": [
+        "macos"
+      ],
+      "steps": [
+        {
+          "if": "$line",
+          "then": [
+            {
+              "set": {
+                "last": "“{$line}”"
+              }
+            },
+            {
+              "speak": "$line"
+            }
+          ]
+        }
+      ]
+    },
+    "ask_play": {
+      "args": {
+        "id": "text"
+      },
+      "steps": [
+        {
+          "send": {
+            "play": {
+              "id": "$args.id",
+              "at": "$now"
+            }
+          }
+        },
+        {
+          "haptic": "light"
+        }
+      ]
+    },
+    "ask_say": {
+      "steps": [
+        {
+          "if": "$line",
+          "then": [
+            {
+              "send": {
+                "play": {
+                  "text": "$line",
+                  "at": "$now"
+                }
+              }
+            },
+            {
+              "set": {
+                "line": ""
+              }
+            },
+            {
+              "haptic": "light"
+            }
+          ]
+        }
+      ]
+    },
+    "asked": {
+      "runs_on": [
+        "macos"
+      ],
+      "timeout": 40,
+      "steps": [
+        {
+          "if": "$args.event.at | times:-1 | add:$now | tone:{good:'<=30', else:'bad'} | map:{good:true, else:false}",
+          "then": [
+            {
+              "if": "$args.event.id",
+              "then": [
+                {
+                  "set": {
+                    "asked": "$args.event.id"
+                  }
+                },
+                {
+                  "if": "$pads | where:'id':$asked | count",
+                  "then": [
+                    {
+                      "set": {
+                        "last": "$pads | where:'id':$asked | pick:0 | pick:'label'"
+                      }
+                    },
+                    {
+                      "cli": "afplay",
+                      "args": [
+                        "$pads | where:'id':$asked | pick:0 | pick:'path'"
+                      ],
+                      "timeout": 30
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "if": "$args.event.text",
+              "then": [
+                {
+                  "set": {
+                    "last": "“{$args.event.text}”"
+                  }
+                },
+                {
+                  "speak": "$args.event.text"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "assign": {
+      "args": {
+        "id": "text"
+      },
+      "steps": [
+        {
+          "ask": {
+            "title": "Sound for this pad",
+            "choices": "$library | pluck:'name'"
+          },
+          "as": "picked"
+        },
+        {
+          "if": "$picked",
+          "then": [
+            {
+              "update": {
+                "pads": {
+                  "match": {
+                    "id": "$args.id"
+                  },
+                  "set": {
+                    "label": "$picked",
+                    "path": "$library | where:'name':$picked | pick:0 | pick:'path'"
+                  }
+                }
+              }
+            },
+            {
+              "toast": "Pad set to {$picked}"
+            }
+          ]
+        }
+      ]
+    },
+    "load_folder": {
+      "runs_on": [
+        "macos"
+      ],
+      "steps": [
+        {
+          "files.list": "$settings.sounds",
+          "as": "files"
+        },
+        {
+          "set": {
+            "found": "$files | where:{kind:'audio'} | limit:40"
+          }
+        },
+        {
+          "each": "$found",
+          "do": [
+            {
+              "remove": {
+                "library": {
+                  "match": {
+                    "path": "$item.path"
+                  }
+                }
+              }
+            },
+            {
+              "push": {
+                "library": {
+                  "name": "$item.base",
+                  "path": "$item.path"
+                }
+              },
+              "at": "end"
+            }
+          ],
+          "max": 40,
+          "as": "added"
+        },
+        {
+          "toast": "{$added.done} sounds from your folder"
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "grid": [
+              {
+                "button": "$pads.0.label",
+                "on": "play",
+                "args": {
+                  "path": "$pads.0.path",
+                  "label": "$pads.0.label"
+                },
+                "size": "l",
+                "style": "secondary",
+                "context_menu": [
+                  {
+                    "label": "Change sound…",
+                    "icon": "music.note",
+                    "on": "assign",
+                    "args": {
+                      "id": "1"
+                    }
+                  }
+                ]
+              },
+              {
+                "button": "$pads.1.label",
+                "on": "play",
+                "args": {
+                  "path": "$pads.1.path",
+                  "label": "$pads.1.label"
+                },
+                "size": "l",
+                "style": "secondary",
+                "context_menu": [
+                  {
+                    "label": "Change sound…",
+                    "icon": "music.note",
+                    "on": "assign",
+                    "args": {
+                      "id": "2"
+                    }
+                  }
+                ]
+              },
+              {
+                "button": "$pads.2.label",
+                "on": "play",
+                "args": {
+                  "path": "$pads.2.path",
+                  "label": "$pads.2.label"
+                },
+                "size": "l",
+                "style": "secondary",
+                "context_menu": [
+                  {
+                    "label": "Change sound…",
+                    "icon": "music.note",
+                    "on": "assign",
+                    "args": {
+                      "id": "3"
+                    }
+                  }
+                ]
+              },
+              {
+                "button": "$pads.3.label",
+                "on": "play",
+                "args": {
+                  "path": "$pads.3.path",
+                  "label": "$pads.3.label"
+                },
+                "size": "l",
+                "style": "secondary",
+                "context_menu": [
+                  {
+                    "label": "Change sound…",
+                    "icon": "music.note",
+                    "on": "assign",
+                    "args": {
+                      "id": "4"
+                    }
+                  }
+                ]
+              },
+              {
+                "button": "$pads.4.label",
+                "on": "play",
+                "args": {
+                  "path": "$pads.4.path",
+                  "label": "$pads.4.label"
+                },
+                "size": "l",
+                "style": "secondary",
+                "context_menu": [
+                  {
+                    "label": "Change sound…",
+                    "icon": "music.note",
+                    "on": "assign",
+                    "args": {
+                      "id": "5"
+                    }
+                  }
+                ]
+              },
+              {
+                "button": "$pads.5.label",
+                "on": "play",
+                "args": {
+                  "path": "$pads.5.path",
+                  "label": "$pads.5.label"
+                },
+                "size": "l",
+                "style": "secondary",
+                "context_menu": [
+                  {
+                    "label": "Change sound…",
+                    "icon": "music.note",
+                    "on": "assign",
+                    "args": {
+                      "id": "6"
+                    }
+                  }
+                ]
+              },
+              {
+                "button": "$pads.6.label",
+                "on": "play",
+                "args": {
+                  "path": "$pads.6.path",
+                  "label": "$pads.6.label"
+                },
+                "size": "l",
+                "style": "secondary",
+                "context_menu": [
+                  {
+                    "label": "Change sound…",
+                    "icon": "music.note",
+                    "on": "assign",
+                    "args": {
+                      "id": "7"
+                    }
+                  }
+                ]
+              },
+              {
+                "button": "$pads.7.label",
+                "on": "play",
+                "args": {
+                  "path": "$pads.7.path",
+                  "label": "$pads.7.label"
+                },
+                "size": "l",
+                "style": "secondary",
+                "context_menu": [
+                  {
+                    "label": "Change sound…",
+                    "icon": "music.note",
+                    "on": "assign",
+                    "args": {
+                      "id": "8"
+                    }
+                  }
+                ]
+              },
+              {
+                "button": "$pads.8.label",
+                "on": "play",
+                "args": {
+                  "path": "$pads.8.path",
+                  "label": "$pads.8.label"
+                },
+                "size": "l",
+                "style": "secondary",
+                "context_menu": [
+                  {
+                    "label": "Change sound…",
+                    "icon": "music.note",
+                    "on": "assign",
+                    "args": {
+                      "id": "9"
+                    }
+                  }
+                ]
+              }
+            ],
+            "columns": 3,
+            "gap": "s",
+            "platforms": [
+              "macos"
+            ]
+          },
+          {
+            "grid": [
+              {
+                "button": "$pads.0.label",
+                "on": "ask_play",
+                "args": {
+                  "id": "$pads.0.id"
+                },
+                "size": "l",
+                "style": "secondary",
+                "context_menu": [
+                  {
+                    "label": "Change sound…",
+                    "icon": "music.note",
+                    "on": "assign",
+                    "args": {
+                      "id": "1"
+                    }
+                  }
+                ],
+                "disabled": "$waiting"
+              },
+              {
+                "button": "$pads.1.label",
+                "on": "ask_play",
+                "args": {
+                  "id": "$pads.1.id"
+                },
+                "size": "l",
+                "style": "secondary",
+                "context_menu": [
+                  {
+                    "label": "Change sound…",
+                    "icon": "music.note",
+                    "on": "assign",
+                    "args": {
+                      "id": "2"
+                    }
+                  }
+                ],
+                "disabled": "$waiting"
+              },
+              {
+                "button": "$pads.2.label",
+                "on": "ask_play",
+                "args": {
+                  "id": "$pads.2.id"
+                },
+                "size": "l",
+                "style": "secondary",
+                "context_menu": [
+                  {
+                    "label": "Change sound…",
+                    "icon": "music.note",
+                    "on": "assign",
+                    "args": {
+                      "id": "3"
+                    }
+                  }
+                ],
+                "disabled": "$waiting"
+              },
+              {
+                "button": "$pads.3.label",
+                "on": "ask_play",
+                "args": {
+                  "id": "$pads.3.id"
+                },
+                "size": "l",
+                "style": "secondary",
+                "context_menu": [
+                  {
+                    "label": "Change sound…",
+                    "icon": "music.note",
+                    "on": "assign",
+                    "args": {
+                      "id": "4"
+                    }
+                  }
+                ],
+                "disabled": "$waiting"
+              },
+              {
+                "button": "$pads.4.label",
+                "on": "ask_play",
+                "args": {
+                  "id": "$pads.4.id"
+                },
+                "size": "l",
+                "style": "secondary",
+                "context_menu": [
+                  {
+                    "label": "Change sound…",
+                    "icon": "music.note",
+                    "on": "assign",
+                    "args": {
+                      "id": "5"
+                    }
+                  }
+                ],
+                "disabled": "$waiting"
+              },
+              {
+                "button": "$pads.5.label",
+                "on": "ask_play",
+                "args": {
+                  "id": "$pads.5.id"
+                },
+                "size": "l",
+                "style": "secondary",
+                "context_menu": [
+                  {
+                    "label": "Change sound…",
+                    "icon": "music.note",
+                    "on": "assign",
+                    "args": {
+                      "id": "6"
+                    }
+                  }
+                ],
+                "disabled": "$waiting"
+              },
+              {
+                "button": "$pads.6.label",
+                "on": "ask_play",
+                "args": {
+                  "id": "$pads.6.id"
+                },
+                "size": "l",
+                "style": "secondary",
+                "context_menu": [
+                  {
+                    "label": "Change sound…",
+                    "icon": "music.note",
+                    "on": "assign",
+                    "args": {
+                      "id": "7"
+                    }
+                  }
+                ],
+                "disabled": "$waiting"
+              },
+              {
+                "button": "$pads.7.label",
+                "on": "ask_play",
+                "args": {
+                  "id": "$pads.7.id"
+                },
+                "size": "l",
+                "style": "secondary",
+                "context_menu": [
+                  {
+                    "label": "Change sound…",
+                    "icon": "music.note",
+                    "on": "assign",
+                    "args": {
+                      "id": "8"
+                    }
+                  }
+                ],
+                "disabled": "$waiting"
+              },
+              {
+                "button": "$pads.8.label",
+                "on": "ask_play",
+                "args": {
+                  "id": "$pads.8.id"
+                },
+                "size": "l",
+                "style": "secondary",
+                "context_menu": [
+                  {
+                    "label": "Change sound…",
+                    "icon": "music.note",
+                    "on": "assign",
+                    "args": {
+                      "id": "9"
+                    }
+                  }
+                ],
+                "disabled": "$waiting"
+              }
+            ],
+            "columns": 3,
+            "gap": "s",
+            "platforms": [
+              "ios"
+            ]
+          },
+          {
+            "row": [
+              {
+                "field": "",
+                "type": "text",
+                "bind": "$line",
+                "placeholder": "Something for the Mac to say",
+                "on_submit": "say",
+                "grow": true,
+                "platforms": [
+                  "macos"
+                ]
+              },
+              {
+                "button": "Say",
+                "icon": "speaker.wave.2",
+                "on": "say",
+                "disabled": "$line | map:{'':true, null:true, else:false}",
+                "platforms": [
+                  "macos"
+                ]
+              }
+            ],
+            "gap": "s",
+            "align": "center",
+            "platforms": [
+              "macos"
+            ]
+          },
+          {
+            "row": [
+              {
+                "field": "",
+                "type": "text",
+                "bind": "$line",
+                "placeholder": "Something for the Mac to say",
+                "on_submit": "ask_say",
+                "grow": true
+              },
+              {
+                "button": "Say",
+                "icon": "speaker.wave.2",
+                "on": "ask_say",
+                "disabled": "$line | map:{'':true, null:true, else:false}"
+              }
+            ],
+            "gap": "s",
+            "align": "center",
+            "platforms": [
+              "ios"
+            ]
+          },
+          {
+            "text": "Last: {$last}",
+            "size": "s",
+            "emphasis": "subtle",
+            "when": "$last"
+          },
+          {
+            "text": "Your Mac plays these, so it needs to be awake with TailApps open and Sync to My Devices on.",
+            "size": "s",
+            "emphasis": "subtle",
+            "platforms": [
+              "ios"
+            ]
+          }
+        ],
+        "gap": "m"
+      },
+      "footer": {
+        "row": [
+          {
+            "text": "Right-click a pad to change its sound",
+            "size": "s",
+            "emphasis": "subtle",
+            "grow": true,
+            "platforms": [
+              "macos"
+            ]
+          },
+          {
+            "menu": "More",
+            "icon": "ellipsis",
+            "icon_only": true,
+            "platforms": [
+              "macos"
+            ],
+            "items": [
+              {
+                "label": "Add sounds from my folder",
+                "on": "load_folder"
+              },
+              {
+                "label": "Stop playing",
+                "on": "stop"
+              }
+            ]
+          }
+        ],
+        "align": "center"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "square.grid.3x3.fill",
+      "label": "$last",
+      "card": "main"
+    },
+    "floating": {
+      "card": "main",
+      "width": "narrow",
+      "pin": true
+    }
+  },
+  "style": {
+    "accent": "#db2777"
+  }
+}

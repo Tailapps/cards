@@ -1,0 +1,617 @@
+{
+  "schema": "tailapps/v0",
+  "app": "breaks",
+  "name": "Take a Break",
+  "description": "A nudge every 20 to 60 minutes to rest your eyes, stand up and stretch, with snooze and skip. Stepping away from the Mac counts as a break. Synced to your iPhone.",
+  "icon": "figure.walk",
+  "version": 1,
+  "on_sync": "reschedule",
+  "permissions": [
+    "notify",
+    "activity"
+  ],
+  "state": {
+    "phase": {
+      "type": "text",
+      "default": "off",
+      "sync": true
+    },
+    "every": {
+      "type": "number",
+      "default": 1500,
+      "sync": true
+    },
+    "next_at": {
+      "type": "number",
+      "default": 0,
+      "sync": true
+    },
+    "started_at": {
+      "type": "number",
+      "default": 0,
+      "sync": true
+    },
+    "last_break": {
+      "type": "number",
+      "default": 0,
+      "sync": true
+    },
+    "taken": {
+      "type": "number",
+      "default": 0,
+      "sync": true
+    },
+    "alerts_here": {
+      "type": "bool",
+      "default": true
+    },
+    "away": {
+      "type": "bool",
+      "default": false
+    }
+  },
+  "sources": {
+    "mac": {
+      "activity": [
+        "idle"
+      ],
+      "platforms": [
+        "macos"
+      ],
+      "on_change": {
+        "action": "idle_check",
+        "watch": "$mac.idle"
+      }
+    }
+  },
+  "actions": {
+    "start": {
+      "steps": [
+        {
+          "set": {
+            "phase": "running",
+            "next_at": "$now",
+            "started_at": "$now"
+          }
+        },
+        {
+          "increment": {
+            "next_at": "$every"
+          }
+        },
+        {
+          "notify": {
+            "cancel": "break"
+          }
+        },
+        {
+          "if": "$alerts_here",
+          "then": [
+            {
+              "notify": {
+                "title": "Time for a break",
+                "body": "Look at something far away, stand up and stretch.",
+                "at": "$next_at",
+                "id": "break"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "took_break": {
+      "steps": [
+        {
+          "set": {
+            "last_break": "$now"
+          }
+        },
+        {
+          "increment": {
+            "taken": 1
+          }
+        },
+        {
+          "set": {
+            "phase": "running",
+            "next_at": "$now",
+            "started_at": "$now"
+          }
+        },
+        {
+          "increment": {
+            "next_at": "$every"
+          }
+        },
+        {
+          "notify": {
+            "cancel": "break"
+          }
+        },
+        {
+          "if": "$alerts_here",
+          "then": [
+            {
+              "notify": {
+                "title": "Time for a break",
+                "body": "Look at something far away, stand up and stretch.",
+                "at": "$next_at",
+                "id": "break"
+              }
+            }
+          ]
+        },
+        {
+          "haptic": "success"
+        },
+        {
+          "toast": "Nice. Next one {$next_at | ago}"
+        }
+      ]
+    },
+    "snooze": {
+      "steps": [
+        {
+          "set": {
+            "phase": "running",
+            "next_at": "$now",
+            "started_at": "$now"
+          }
+        },
+        {
+          "increment": {
+            "next_at": 300
+          }
+        },
+        {
+          "notify": {
+            "cancel": "break"
+          }
+        },
+        {
+          "if": "$alerts_here",
+          "then": [
+            {
+              "notify": {
+                "title": "Time for a break",
+                "body": "Snoozed 5 minutes ago. Stand up for a minute.",
+                "at": "$next_at",
+                "id": "break"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "stop": {
+      "steps": [
+        {
+          "set": {
+            "phase": "off",
+            "next_at": 0,
+            "started_at": 0
+          }
+        },
+        {
+          "notify": {
+            "cancel": "break"
+          }
+        }
+      ]
+    },
+    "due": {
+      "steps": [
+        {
+          "if": "$phase | map:{running:true, else:false}",
+          "then": [
+            {
+              "set": {
+                "phase": "due"
+              }
+            },
+            {
+              "sound": "alert"
+            }
+          ]
+        }
+      ]
+    },
+    "idle_check": {
+      "steps": [
+        {
+          "if": "$mac.idle | tone:{good:'>=300', else:'bad'} | map:{good:true, else:false}",
+          "then": [
+            {
+              "if": "$away | map:{true:false, else:true}",
+              "then": [
+                {
+                  "set": {
+                    "away": true
+                  }
+                },
+                {
+                  "if": "$phase | map:{off:false, else:true}",
+                  "then": [
+                    {
+                      "set": {
+                        "last_break": "$now",
+                        "phase": "away"
+                      }
+                    },
+                    {
+                      "increment": {
+                        "taken": 1
+                      }
+                    },
+                    {
+                      "notify": {
+                        "cancel": "break"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "else": [
+            {
+              "if": "$away",
+              "then": [
+                {
+                  "set": {
+                    "away": false
+                  }
+                },
+                {
+                  "if": "$phase | map:{off:false, else:true}",
+                  "then": [
+                    {
+                      "set": {
+                        "phase": "running",
+                        "next_at": "$now",
+                        "started_at": "$now"
+                      }
+                    },
+                    {
+                      "increment": {
+                        "next_at": "$every"
+                      }
+                    },
+                    {
+                      "if": "$alerts_here",
+                      "then": [
+                        {
+                          "notify": {
+                            "title": "Time for a break",
+                            "body": "Look at something far away, stand up and stretch.",
+                            "at": "$next_at",
+                            "id": "break"
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "set_every": {
+      "steps": [
+        {
+          "set": {
+            "every": "$args.value"
+          }
+        },
+        {
+          "if": "$phase | map:{off:false, else:true}",
+          "then": [
+            {
+              "set": {
+                "phase": "running",
+                "next_at": "$now",
+                "started_at": "$now"
+              }
+            },
+            {
+              "increment": {
+                "next_at": "$every"
+              }
+            },
+            {
+              "notify": {
+                "cancel": "break"
+              }
+            },
+            {
+              "if": "$alerts_here",
+              "then": [
+                {
+                  "notify": {
+                    "title": "Time for a break",
+                    "body": "Look at something far away, stand up and stretch.",
+                    "at": "$next_at",
+                    "id": "break"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "set_alerts": {
+      "steps": [
+        {
+          "set": {
+            "alerts_here": "$args.value"
+          }
+        },
+        {
+          "notify": {
+            "cancel": "break"
+          }
+        },
+        {
+          "if": "$alerts_here",
+          "then": [
+            {
+              "if": "$now | times:-1 | add:$next_at | tone:{good:'>0', else:'bad'} | map:{good:true, else:false}",
+              "then": [
+                {
+                  "notify": {
+                    "title": "Time for a break",
+                    "body": "Look at something far away, stand up and stretch.",
+                    "at": "$next_at",
+                    "id": "break"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "reset_count": {
+      "steps": [
+        {
+          "set": {
+            "taken": 0
+          }
+        }
+      ]
+    },
+    "reschedule": {
+      "steps": [
+        {
+          "notify": {
+            "cancel": "break"
+          }
+        },
+        {
+          "if": "$alerts_here",
+          "then": [
+            {
+              "if": "$phase | map:{running:true, else:false}",
+              "then": [
+                {
+                  "if": "$now | times:-1 | add:$next_at | tone:{good:'>0', else:'bad'} | map:{good:true, else:false}",
+                  "then": [
+                    {
+                      "notify": {
+                        "title": "Time for a break",
+                        "body": "Look at something far away, stand up and stretch.",
+                        "at": "$next_at",
+                        "id": "break"
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "column": [
+              {
+                "row": [
+                  {
+                    "timer": "$next_at",
+                    "mode": "until",
+                    "size": "xxl",
+                    "grow": true,
+                    "on_end": "due"
+                  }
+                ],
+                "when": "$phase | map:{running:true, else:false}"
+              },
+              {
+                "text": "Break time",
+                "size": "xxl",
+                "when": "$phase | map:{due:true, else:false}"
+              },
+              {
+                "text": "Paused",
+                "size": "xxl",
+                "emphasis": "subtle",
+                "when": "$phase | map:{off:true, else:false}"
+              },
+              {
+                "text": "Away",
+                "size": "xxl",
+                "emphasis": "subtle",
+                "when": "$phase | map:{away:true, else:false}"
+              },
+              {
+                "text": "Counted as a break. The next round starts when you're back.",
+                "size": "s",
+                "emphasis": "subtle",
+                "when": "$phase | map:{away:true, else:false}"
+              },
+              {
+                "progress": "$next_at",
+                "from": "$started_at",
+                "style": "bar",
+                "when": "$phase | map:{running:true, else:false}"
+              },
+              {
+                "text": "Look 20 feet away for 20 seconds, stand up, roll your shoulders, drink some water.",
+                "size": "s",
+                "when": "$phase | map:{due:true, else:false}"
+              },
+              {
+                "text": "Next break at {$next_at | time}",
+                "size": "s",
+                "emphasis": "subtle",
+                "when": "$phase | map:{running:true, else:false}"
+              }
+            ],
+            "style": "tile",
+            "hue": "$phase | map:{due:'orange', off:'gray', away:'gray', else:'teal'}",
+            "gap": "xs"
+          },
+          {
+            "grid": [
+              {
+                "button": "I took a break",
+                "icon": "checkmark",
+                "on": "took_break",
+                "style": "primary",
+                "size": "l",
+                "span": 2,
+                "when": "$phase | map:{off:false, else:true}"
+              },
+              {
+                "button": "Snooze 5 min",
+                "icon": "zzz",
+                "on": "snooze",
+                "style": "secondary",
+                "when": "$phase | map:{off:false, else:true}"
+              },
+              {
+                "button": "Pause",
+                "icon": "pause.fill",
+                "on": "stop",
+                "style": "secondary",
+                "when": "$phase | map:{off:false, else:true}"
+              },
+              {
+                "button": "Start reminders",
+                "icon": "play.fill",
+                "on": "start",
+                "style": "primary",
+                "size": "l",
+                "span": 2,
+                "when": "$phase | map:{off:true, else:false}"
+              }
+            ],
+            "columns": 2,
+            "gap": "s"
+          },
+          {
+            "row": [
+              {
+                "text": "{$taken} breaks taken",
+                "size": "s",
+                "emphasis": "subtle"
+              },
+              {
+                "text": "· last {$last_break | ago}",
+                "size": "s",
+                "emphasis": "subtle",
+                "when": "$last_break"
+              },
+              {
+                "spacer": true
+              }
+            ],
+            "align": "center",
+            "gap": "xs"
+          },
+          {
+            "section": "Settings",
+            "collapsible": true,
+            "collapsed": true,
+            "children": [
+              {
+                "field": "Every",
+                "type": "segmented",
+                "value": "$every",
+                "on_change": "set_every",
+                "options": [
+                  {
+                    "label": "20 min",
+                    "value": 1200
+                  },
+                  {
+                    "label": "25 min",
+                    "value": 1500
+                  },
+                  {
+                    "label": "30 min",
+                    "value": 1800
+                  },
+                  {
+                    "label": "45 min",
+                    "value": 2700
+                  },
+                  {
+                    "label": "1 hour",
+                    "value": 3600
+                  }
+                ]
+              },
+              {
+                "field": "Notify on this device",
+                "type": "toggle",
+                "value": "$alerts_here",
+                "on_change": "set_alerts"
+              },
+              {
+                "text": "On the Mac, five minutes away from the keyboard counts as a break and starts the next round when you're back.",
+                "size": "s",
+                "emphasis": "subtle",
+                "platforms": [
+                  "macos"
+                ]
+              },
+              {
+                "button": "Reset count",
+                "on": "reset_count",
+                "style": "plain"
+              }
+            ]
+          }
+        ],
+        "gap": "m"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "figure.walk",
+      "label": "{$next_at | until}{$phase | map:{due:'Break', off:'Off', away:'Away', else:''}}",
+      "label_tone": "$phase | map:{due:'warn', running:'neutral', else:'neutral'}",
+      "label_icon": "$phase | map:{due:'figure.walk.motion', off:'pause.circle', else:'figure.walk'}",
+      "card": "main"
+    },
+    "floating": {
+      "card": "main",
+      "width": "narrow",
+      "pin": true
+    }
+  },
+  "style": {
+    "accent": "#0d9488"
+  }
+}

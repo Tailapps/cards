@@ -1,0 +1,105 @@
+{
+  "schema": "tailapps/v0",
+  "app": "rss",
+  "name": "RSS Headlines",
+  "description": "The latest headlines from any RSS, Atom or JSON feed, fetched straight from your device. Click one to read it.",
+  "icon": "dot.radiowaves.up.forward",
+  "version": 1,
+  "permissions": [
+    "net:$settings.feed",
+    "open:url"
+  ],
+  "settings": {
+    "feed": {
+      "type": "url",
+      "label": "Feed address",
+      "required": true
+    }
+  },
+  "sources": {
+    "items": {
+      "fetch": "$settings.feed",
+      "parse": "feed",
+      "every": 900,
+      "on": "open"
+    }
+  },
+  "actions": {
+    "read": {
+      "args": {
+        "url": "text"
+      },
+      "steps": [
+        {
+          "open": "$args.url"
+        }
+      ]
+    },
+    "refresh": {
+      "steps": [
+        {
+          "refresh": "items"
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "row": [
+              {
+                "text": "Headlines",
+                "emphasis": "strong"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "button": "Refresh",
+                "icon": "arrow.clockwise",
+                "icon_only": true,
+                "on": "refresh",
+                "style": "secondary"
+              }
+            ],
+            "align": "center"
+          },
+          {
+            "list": "$items",
+            "limit": 8,
+            "empty": "No headlines yet",
+            "item": {
+              "cell": "$item.title",
+              "subtitle": "$item.date | ago",
+              "on": "read",
+              "args": {
+                "url": "$item.link"
+              }
+            }
+          },
+          {
+            "text": "Updated {$meta.items.updated | ago}",
+            "size": "s",
+            "emphasis": "subtle"
+          }
+        ],
+        "gap": "s"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "newspaper",
+      "label": "$items | pick:'0.title' | truncate:24",
+      "card": "main",
+      "in_menu": "card"
+    }
+  },
+  "style": {
+    "accent": "#4b5563",
+    "density": "compact"
+  }
+}

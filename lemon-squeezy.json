@@ -1,0 +1,134 @@
+{
+  "schema": "tailapps/v0",
+  "app": "lemon-squeezy",
+  "name": "Lemon Squeezy Revenue",
+  "description": "Your Lemon Squeezy store's revenue over 30 days and all time, and its active subscriptions, with an API key kept in your Keychain.",
+  "icon": "chart.bar",
+  "version": 1,
+  "permissions": [
+    "net:api.lemonsqueezy.com"
+  ],
+  "settings": {
+    "key": {
+      "type": "connection",
+      "label": "Lemon Squeezy API key",
+      "kind": "bearer",
+      "required": true,
+      "test": "check"
+    }
+  },
+  "sources": {
+    "stores": {
+      "fetch": "https://api.lemonsqueezy.com/v1/stores",
+      "auth": "$settings.key",
+      "headers": {
+        "Accept": "application/vnd.api+json"
+      },
+      "select": "data",
+      "every": 900,
+      "on": "open"
+    },
+    "subs": {
+      "fetch": "https://api.lemonsqueezy.com/v1/subscriptions?filter%5Bstatus%5D=active&page%5Bsize%5D=1",
+      "auth": "$settings.key",
+      "headers": {
+        "Accept": "application/vnd.api+json"
+      },
+      "select": "meta.page",
+      "every": 900
+    }
+  },
+  "actions": {
+    "check": {
+      "steps": [
+        {
+          "fetch": "https://api.lemonsqueezy.com/v1/users/me",
+          "auth": "$settings.key",
+          "headers": {
+            "Accept": "application/vnd.api+json"
+          }
+        }
+      ]
+    },
+    "refresh": {
+      "steps": [
+        {
+          "refresh": "stores"
+        },
+        {
+          "refresh": "subs"
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "row": [
+              {
+                "text": "$stores | pick:'0.attributes.name' | default:'Lemon Squeezy'",
+                "emphasis": "strong"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "button": "Refresh",
+                "icon": "arrow.clockwise",
+                "icon_only": true,
+                "on": "refresh",
+                "style": "secondary"
+              }
+            ],
+            "align": "center"
+          },
+          {
+            "stat": "$stores | pick:'0.attributes.thirty_day_revenue' | times:0.01 | currency:$stores.0.attributes.currency",
+            "label": "Last 30 days",
+            "size": "xl",
+            "tone": "good"
+          },
+          {
+            "grid": [
+              {
+                "stat": "$stores | pick:'0.attributes.total_revenue' | times:0.01 | currency:$stores.0.attributes.currency",
+                "label": "All time",
+                "size": "m"
+              },
+              {
+                "stat": "$subs.total | number",
+                "label": "Active subscriptions",
+                "size": "m"
+              }
+            ],
+            "columns": {
+              "default": 2,
+              "narrow": 2
+            }
+          },
+          {
+            "text": "Updated {$meta.stores.updated | ago}",
+            "size": "s",
+            "emphasis": "subtle"
+          }
+        ],
+        "gap": "s"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "chart.bar",
+      "label": "$stores | pick:'0.attributes.thirty_day_revenue' | times:0.01 | currency:$stores.0.attributes.currency",
+      "card": "main",
+      "in_menu": "card"
+    }
+  },
+  "style": {
+    "accent": "#1f8f4e",
+    "density": "compact"
+  }
+}

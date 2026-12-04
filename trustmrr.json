@@ -1,0 +1,121 @@
+{
+  "schema": "tailapps/v0",
+  "app": "trustmrr",
+  "name": "TrustMRR",
+  "description": "A startup's verified MRR, last 30 days and total revenue from TrustMRR, with your API key kept in your Keychain.",
+  "icon": "checkmark.seal",
+  "version": 1,
+  "permissions": [
+    "net:trustmrr.com"
+  ],
+  "settings": {
+    "key": {
+      "type": "connection",
+      "label": "TrustMRR API key",
+      "kind": "bearer",
+      "required": true,
+      "test": "check"
+    },
+    "slug": {
+      "type": "text",
+      "label": "Startup (its TrustMRR slug)",
+      "required": true
+    }
+  },
+  "sources": {
+    "startup": {
+      "fetch": "https://trustmrr.com/api/v1/startups/{$settings.slug | url}",
+      "auth": "$settings.key",
+      "select": "data",
+      "every": 3600,
+      "on": "open"
+    }
+  },
+  "actions": {
+    "check": {
+      "steps": [
+        {
+          "fetch": "https://trustmrr.com/api/v1/startups/{$settings.slug | url}",
+          "auth": "$settings.key"
+        }
+      ]
+    },
+    "refresh": {
+      "steps": [
+        {
+          "refresh": "startup"
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "row": [
+              {
+                "text": "$startup.name | default:'TrustMRR'",
+                "emphasis": "strong"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "button": "Refresh",
+                "icon": "arrow.clockwise",
+                "icon_only": true,
+                "on": "refresh",
+                "style": "secondary"
+              }
+            ],
+            "align": "center"
+          },
+          {
+            "stat": "$startup.revenue.mrr | times:0.01 | currency:'USD'",
+            "label": "Verified MRR",
+            "size": "xl",
+            "tone": "good"
+          },
+          {
+            "grid": [
+              {
+                "stat": "$startup.revenue.last30Days | times:0.01 | currency:'USD'",
+                "label": "Last 30 days",
+                "size": "m"
+              },
+              {
+                "stat": "$startup.revenue.total | times:0.01 | currency:'USD'",
+                "label": "Total revenue",
+                "size": "m"
+              }
+            ],
+            "columns": {
+              "default": 2,
+              "narrow": 2
+            }
+          },
+          {
+            "text": "Updated {$meta.startup.updated | ago}",
+            "size": "s",
+            "emphasis": "subtle"
+          }
+        ],
+        "gap": "s"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "checkmark.seal",
+      "label": "$startup.revenue.mrr | times:0.01 | currency:'USD'",
+      "card": "main",
+      "in_menu": "card"
+    }
+  },
+  "style": {
+    "accent": "#1f8f4e",
+    "density": "compact"
+  }
+}

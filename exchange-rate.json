@@ -1,0 +1,155 @@
+{
+  "schema": "tailapps/v0",
+  "app": "exchange-rate",
+  "name": "Exchange Rate",
+  "description": "One exchange rate you watch, like USD to EUR, from the European Central Bank's daily rates. Free, no key.",
+  "icon": "dollarsign.arrow.circlepath",
+  "version": 1,
+  "permissions": [
+    "net:api.frankfurter.dev"
+  ],
+  "settings": {
+    "from": {
+      "type": "select",
+      "label": "From",
+      "options": [
+        "AUD",
+        "BRL",
+        "CAD",
+        "CHF",
+        "CNY",
+        "CZK",
+        "DKK",
+        "EUR",
+        "GBP",
+        "HKD",
+        "HUF",
+        "IDR",
+        "ILS",
+        "INR",
+        "ISK",
+        "JPY",
+        "KRW",
+        "MXN",
+        "MYR",
+        "NOK",
+        "NZD",
+        "PHP",
+        "PLN",
+        "RON",
+        "SEK",
+        "SGD",
+        "THB",
+        "TRY",
+        "USD",
+        "ZAR"
+      ],
+      "default": "USD"
+    },
+    "to": {
+      "type": "select",
+      "label": "To",
+      "options": [
+        "AUD",
+        "BRL",
+        "CAD",
+        "CHF",
+        "CNY",
+        "CZK",
+        "DKK",
+        "EUR",
+        "GBP",
+        "HKD",
+        "HUF",
+        "IDR",
+        "ILS",
+        "INR",
+        "ISK",
+        "JPY",
+        "KRW",
+        "MXN",
+        "MYR",
+        "NOK",
+        "NZD",
+        "PHP",
+        "PLN",
+        "RON",
+        "SEK",
+        "SGD",
+        "THB",
+        "TRY",
+        "USD",
+        "ZAR"
+      ],
+      "default": "EUR"
+    }
+  },
+  "sources": {
+    "rate": {
+      "fetch": "https://api.frankfurter.dev/v1/latest?base={$settings.from}&symbols={$settings.to}",
+      "every": 3600,
+      "on": "open"
+    }
+  },
+  "actions": {
+    "refresh": {
+      "steps": [
+        {
+          "refresh": "rate"
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "row": [
+              {
+                "text": "{$settings.from} → {$settings.to}",
+                "emphasis": "strong"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "button": "Refresh",
+                "icon": "arrow.clockwise",
+                "icon_only": true,
+                "on": "refresh",
+                "style": "secondary"
+              }
+            ],
+            "align": "center"
+          },
+          {
+            "stat": "$rate.rates | pick:$settings.to | round:4",
+            "label": "1 {$settings.from} in {$settings.to}",
+            "size": "xl",
+            "tone": "accent"
+          },
+          {
+            "text": "ECB rate for {$rate.date}",
+            "size": "s",
+            "emphasis": "subtle"
+          }
+        ],
+        "gap": "s"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "dollarsign.arrow.circlepath",
+      "label": "{$settings.to} {$rate.rates | pick:$settings.to | round:4}",
+      "card": "main",
+      "in_menu": "card"
+    }
+  },
+  "style": {
+    "accent": "#b7791f",
+    "density": "compact"
+  }
+}

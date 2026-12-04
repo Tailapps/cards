@@ -1,0 +1,141 @@
+{
+  "schema": "tailapps/v0",
+  "app": "polar",
+  "name": "Polar Revenue",
+  "description": "Your Polar MRR, revenue over the last 30 days and active subscriptions, with an organization access token (metrics:read) kept in your Keychain.",
+  "icon": "chart.line.uptrend.xyaxis",
+  "version": 1,
+  "permissions": [
+    "net:api.polar.sh"
+  ],
+  "settings": {
+    "key": {
+      "type": "connection",
+      "label": "Polar organization access token (metrics:read)",
+      "kind": "bearer",
+      "required": true,
+      "test": "check"
+    },
+    "currency": {
+      "type": "select",
+      "label": "Currency",
+      "options": [
+        "USD",
+        "EUR",
+        "GBP",
+        "CAD",
+        "AUD",
+        "CHF",
+        "SEK",
+        "NOK",
+        "DKK",
+        "PLN",
+        "INR",
+        "BRL",
+        "SGD",
+        "NZD"
+      ],
+      "default": "USD"
+    }
+  },
+  "sources": {
+    "metrics": {
+      "fetch": "https://api.polar.sh/v1/metrics/?interval=day&start_date={$now | add:-2592000 | date:'iso'}&end_date={$now | date:'iso'}",
+      "auth": "$settings.key",
+      "every": 900,
+      "on": "open"
+    }
+  },
+  "actions": {
+    "check": {
+      "steps": [
+        {
+          "fetch": "https://api.polar.sh/v1/metrics/?interval=day&start_date={$now | date:'iso'}&end_date={$now | date:'iso'}",
+          "auth": "$settings.key"
+        }
+      ]
+    },
+    "refresh": {
+      "steps": [
+        {
+          "refresh": "metrics"
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "row": [
+              {
+                "text": "Polar",
+                "emphasis": "strong"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "button": "Refresh",
+                "icon": "arrow.clockwise",
+                "icon_only": true,
+                "on": "refresh",
+                "style": "secondary"
+              }
+            ],
+            "align": "center"
+          },
+          {
+            "stat": "$metrics.periods | limit:-1 | pick:'0.monthly_recurring_revenue' | times:0.01 | currency:$settings.currency",
+            "label": "MRR",
+            "size": "xl",
+            "tone": "good"
+          },
+          {
+            "grid": [
+              {
+                "stat": "$metrics.totals.revenue | times:0.01 | currency:$settings.currency",
+                "label": "Last 30 days",
+                "size": "m"
+              },
+              {
+                "stat": "$metrics.periods | limit:-1 | pick:'0.active_subscriptions' | number",
+                "label": "Active subscriptions",
+                "size": "m"
+              }
+            ],
+            "columns": {
+              "default": 2,
+              "narrow": 2
+            }
+          },
+          {
+            "chart": "$metrics.periods | pluck:'revenue'",
+            "kind": "bar",
+            "height": "s"
+          },
+          {
+            "text": "Updated {$meta.metrics.updated | ago}",
+            "size": "s",
+            "emphasis": "subtle"
+          }
+        ],
+        "gap": "s"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "chart.line.uptrend.xyaxis",
+      "label": "$metrics.periods | limit:-1 | pick:'0.monthly_recurring_revenue' | times:0.01 | currency:$settings.currency",
+      "card": "main",
+      "in_menu": "card"
+    }
+  },
+  "style": {
+    "accent": "#1f8f4e",
+    "density": "compact"
+  }
+}

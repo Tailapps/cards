@@ -1,0 +1,118 @@
+{
+  "schema": "tailapps/v0",
+  "app": "crypto-price",
+  "name": "Crypto Price",
+  "description": "A coin's price, its change over 24 hours and a 7-day line, from CoinGecko's public API. No exchange login, no key.",
+  "icon": "bitcoinsign.circle",
+  "version": 1,
+  "permissions": [
+    "net:api.coingecko.com"
+  ],
+  "settings": {
+    "coin": {
+      "type": "text",
+      "label": "CoinGecko coin id, like bitcoin or ethereum",
+      "default": "bitcoin",
+      "required": true
+    },
+    "vs": {
+      "type": "select",
+      "label": "Currency",
+      "options": [
+        "USD",
+        "EUR",
+        "GBP",
+        "JPY",
+        "CAD",
+        "AUD",
+        "CHF",
+        "PLN"
+      ],
+      "default": "USD"
+    }
+  },
+  "sources": {
+    "market": {
+      "fetch": "https://api.coingecko.com/api/v3/coins/markets?sparkline=true&price_change_percentage=7d&vs_currency={$settings.vs | lower}&ids={$settings.coin | lower | url}",
+      "every": 300,
+      "on": "open"
+    }
+  },
+  "actions": {
+    "refresh": {
+      "steps": [
+        {
+          "refresh": "market"
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "row": [
+              {
+                "text": "$market | pick:'0.name' | default:$settings.coin",
+                "emphasis": "strong"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "button": "Refresh",
+                "icon": "arrow.clockwise",
+                "icon_only": true,
+                "on": "refresh",
+                "style": "secondary"
+              }
+            ],
+            "align": "center"
+          },
+          {
+            "row": [
+              {
+                "stat": "$market | pick:'0.current_price' | currency:$settings.vs:'full'",
+                "label": "Price",
+                "size": "xl"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "badge": "$market | pick:'0.price_change_percentage_24h' | times:0.01 | percent:1",
+                "tone": "$market | pick:'0.price_change_percentage_24h' | tone"
+              }
+            ],
+            "align": "center"
+          },
+          {
+            "chart": "$market | pick:'0.sparkline_in_7d.price'",
+            "kind": "spark",
+            "tone": "$market | pick:'0.price_change_percentage_7d_in_currency' | tone"
+          },
+          {
+            "text": "Updated {$meta.market.updated | ago}",
+            "size": "s",
+            "emphasis": "subtle"
+          }
+        ],
+        "gap": "s"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "bitcoinsign.circle",
+      "label": "$market | pick:'0.current_price' | currency:$settings.vs",
+      "card": "main",
+      "in_menu": "card"
+    }
+  },
+  "style": {
+    "accent": "#b7791f",
+    "density": "compact"
+  }
+}

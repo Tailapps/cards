@@ -1,0 +1,170 @@
+{
+  "schema": "tailapps/v0",
+  "app": "stripe",
+  "name": "Stripe Revenue",
+  "description": "Your Stripe MRR, today's gross volume and new customers, with a read-only restricted key kept in your Keychain and called straight from your Mac.",
+  "icon": "creditcard",
+  "version": 1,
+  "permissions": [
+    "net:api.stripe.com"
+  ],
+  "settings": {
+    "key": {
+      "type": "connection",
+      "label": "Stripe restricted key (read: Metrics, Charges, Customers)",
+      "kind": "bearer",
+      "required": true,
+      "test": "check"
+    },
+    "currency": {
+      "type": "select",
+      "label": "Currency",
+      "options": [
+        "USD",
+        "EUR",
+        "GBP",
+        "CAD",
+        "AUD",
+        "CHF",
+        "SEK",
+        "NOK",
+        "DKK",
+        "PLN",
+        "INR",
+        "BRL",
+        "SGD",
+        "NZD"
+      ],
+      "default": "USD"
+    }
+  },
+  "sources": {
+    "mrr": {
+      "fetch": "https://api.stripe.com/v2/data/analytics/metric_query",
+      "method": "POST",
+      "auth": "$settings.key",
+      "headers": {
+        "Stripe-Version": "2026-04-22.preview"
+      },
+      "body": {
+        "metrics": [
+          {
+            "name": "revenue.mrr"
+          }
+        ],
+        "granularity": "day",
+        "currency": "$settings.currency | lower",
+        "starts_at": "{$now | add:-172800 | date:'iso':'UTC'}T00:00:00Z",
+        "ends_at": "{$now | date:'iso':'UTC'}T00:00:00Z"
+      },
+      "select": "data",
+      "every": 3600,
+      "on": "open"
+    },
+    "charges": {
+      "fetch": "https://api.stripe.com/v1/charges?limit=100&created%5Bgte%5D={$now | start:'day'}",
+      "auth": "$settings.key",
+      "select": "data",
+      "every": 900
+    },
+    "customers": {
+      "fetch": "https://api.stripe.com/v1/customers?limit=100&created%5Bgte%5D={$now | start:'day'}",
+      "auth": "$settings.key",
+      "select": "data",
+      "every": 900
+    }
+  },
+  "actions": {
+    "check": {
+      "steps": [
+        {
+          "fetch": "https://api.stripe.com/v1/customers?limit=1",
+          "auth": "$settings.key"
+        }
+      ]
+    },
+    "refresh": {
+      "steps": [
+        {
+          "refresh": "mrr"
+        },
+        {
+          "refresh": "charges"
+        },
+        {
+          "refresh": "customers"
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "row": [
+              {
+                "text": "Stripe",
+                "emphasis": "strong"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "button": "Refresh",
+                "icon": "arrow.clockwise",
+                "icon_only": true,
+                "on": "refresh",
+                "style": "secondary"
+              }
+            ],
+            "align": "center"
+          },
+          {
+            "stat": "$mrr | limit:-1 | pick:'0.results.0.value' | times:0.01 | currency:$settings.currency",
+            "label": "MRR",
+            "size": "xl",
+            "tone": "good"
+          },
+          {
+            "grid": [
+              {
+                "stat": "$charges | where:{status:'succeeded'} | sum:'amount' | times:0.01 | currency:$settings.currency",
+                "label": "Today",
+                "size": "m"
+              },
+              {
+                "stat": "{$customers | count}{$customers | count | map:{100:'+', else:''}}",
+                "label": "New customers today",
+                "size": "m"
+              }
+            ],
+            "columns": {
+              "default": 2,
+              "narrow": 2
+            }
+          },
+          {
+            "text": "Updated {$meta.charges.updated | ago}",
+            "size": "s",
+            "emphasis": "subtle"
+          }
+        ],
+        "gap": "s"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "creditcard",
+      "label": "$mrr | limit:-1 | pick:'0.results.0.value' | times:0.01 | currency:$settings.currency",
+      "card": "main",
+      "in_menu": "card"
+    }
+  },
+  "style": {
+    "accent": "#1f8f4e",
+    "density": "compact"
+  }
+}

@@ -1,0 +1,158 @@
+{
+  "schema": "tailapps/v0",
+  "app": "gumroad",
+  "name": "Gumroad Sales",
+  "description": "Today's Gumroad sales and revenue, plus all-time totals across your products, with an access token (view_sales) kept in your Keychain.",
+  "icon": "bag",
+  "version": 1,
+  "permissions": [
+    "net:api.gumroad.com"
+  ],
+  "settings": {
+    "key": {
+      "type": "connection",
+      "label": "Gumroad access token (view_sales)",
+      "kind": "bearer",
+      "required": true,
+      "test": "check"
+    },
+    "currency": {
+      "type": "select",
+      "label": "Currency",
+      "options": [
+        "USD",
+        "EUR",
+        "GBP",
+        "CAD",
+        "AUD",
+        "CHF",
+        "SEK",
+        "NOK",
+        "DKK",
+        "PLN",
+        "INR",
+        "BRL",
+        "SGD",
+        "NZD"
+      ],
+      "default": "USD"
+    }
+  },
+  "sources": {
+    "today": {
+      "fetch": "https://api.gumroad.com/v2/sales?after={$now | date:'iso'}",
+      "auth": "$settings.key",
+      "every": 900,
+      "on": "open"
+    },
+    "products": {
+      "fetch": "https://api.gumroad.com/v2/products",
+      "auth": "$settings.key",
+      "select": "products",
+      "every": 3600
+    }
+  },
+  "actions": {
+    "check": {
+      "steps": [
+        {
+          "fetch": "https://api.gumroad.com/v2/user",
+          "auth": "$settings.key"
+        }
+      ]
+    },
+    "refresh": {
+      "steps": [
+        {
+          "refresh": "today"
+        },
+        {
+          "refresh": "products"
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "row": [
+              {
+                "text": "Gumroad",
+                "emphasis": "strong"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "button": "Refresh",
+                "icon": "arrow.clockwise",
+                "icon_only": true,
+                "on": "refresh",
+                "style": "secondary"
+              }
+            ],
+            "align": "center"
+          },
+          {
+            "grid": [
+              {
+                "stat": "{$today.sales | count}{$today.next_page_key | map:{null:'', else:'+'}}",
+                "label": "Sales today",
+                "size": "xl",
+                "tone": "good"
+              },
+              {
+                "stat": "{$today.sales | sum:'price' | times:0.01 | currency:$settings.currency}{$today.next_page_key | map:{null:'', else:'+'}}",
+                "label": "Today",
+                "size": "xl"
+              }
+            ],
+            "columns": {
+              "default": 2,
+              "narrow": 2
+            }
+          },
+          {
+            "grid": [
+              {
+                "stat": "$products | sum:'sales_count' | number",
+                "label": "Sales, all time",
+                "size": "m"
+              },
+              {
+                "stat": "$products | sum:'sales_usd_cents' | times:0.01 | currency:'USD'",
+                "label": "Revenue, all time",
+                "size": "m"
+              }
+            ],
+            "columns": {
+              "default": 2,
+              "narrow": 2
+            }
+          },
+          {
+            "text": "Updated {$meta.today.updated | ago}",
+            "size": "s",
+            "emphasis": "subtle"
+          }
+        ],
+        "gap": "s"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "bag",
+      "label": "{$today.sales | count} today",
+      "card": "main",
+      "in_menu": "card"
+    }
+  },
+  "style": {
+    "accent": "#1f8f4e",
+    "density": "compact"
+  }
+}

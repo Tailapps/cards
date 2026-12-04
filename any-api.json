@@ -1,0 +1,122 @@
+{
+  "schema": "tailapps/v0",
+  "app": "any-api",
+  "name": "Any API",
+  "description": "Show values from any JSON web address: list each value's name and its path in the reply (like data.0.mrr). Keyless endpoints only for now.",
+  "icon": "curlybraces",
+  "version": 1,
+  "permissions": [
+    "net:$settings.url"
+  ],
+  "settings": {
+    "url": {
+      "type": "url",
+      "label": "JSON address (GET)",
+      "required": true
+    },
+    "values": {
+      "type": "list",
+      "label": "Values",
+      "min": 1,
+      "max": 6,
+      "item": {
+        "label": {
+          "type": "text",
+          "label": "Name"
+        },
+        "path": {
+          "type": "text",
+          "label": "Path, like data.0.mrr"
+        }
+      },
+      "default": [
+        {
+          "label": "Value",
+          "path": "data.0.value"
+        }
+      ]
+    }
+  },
+  "sources": {
+    "reply": {
+      "fetch": "$settings.url",
+      "every": 300,
+      "on": "open"
+    }
+  },
+  "actions": {
+    "refresh": {
+      "steps": [
+        {
+          "refresh": "reply"
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "row": [
+              {
+                "text": "$settings.url | parse:'url' | pick:'host' | default:'Any API'",
+                "emphasis": "strong"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "button": "Refresh",
+                "icon": "arrow.clockwise",
+                "icon_only": true,
+                "on": "refresh",
+                "style": "secondary"
+              }
+            ],
+            "align": "center"
+          },
+          {
+            "list": "$settings.values",
+            "item": {
+              "row": [
+                {
+                  "text": "$item.label",
+                  "emphasis": "subtle"
+                },
+                {
+                  "spacer": true
+                },
+                {
+                  "text": "$reply | pick:$item.path | number | default:'—'",
+                  "emphasis": "strong",
+                  "mono": true
+                }
+              ],
+              "align": "center"
+            }
+          },
+          {
+            "text": "Updated {$meta.reply.updated | ago}",
+            "size": "s",
+            "emphasis": "subtle"
+          }
+        ],
+        "gap": "s"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "curlybraces",
+      "label": "$reply | pick:$settings.values.0.path | number",
+      "card": "main",
+      "in_menu": "card"
+    }
+  },
+  "style": {
+    "accent": "#4b5563",
+    "density": "compact"
+  }
+}

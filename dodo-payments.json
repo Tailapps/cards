@@ -1,0 +1,146 @@
+{
+  "schema": "tailapps/v0",
+  "app": "dodo-payments",
+  "name": "Dodo Payments Revenue",
+  "description": "Revenue and new customers from Dodo Payments over the last 30 days (the latest 100 of each), with an API key kept in your Keychain.",
+  "icon": "banknote",
+  "version": 1,
+  "permissions": [
+    "net:live.dodopayments.com"
+  ],
+  "settings": {
+    "key": {
+      "type": "connection",
+      "label": "Dodo Payments live API key",
+      "kind": "bearer",
+      "required": true,
+      "test": "check"
+    },
+    "currency": {
+      "type": "select",
+      "label": "Currency",
+      "options": [
+        "USD",
+        "EUR",
+        "GBP",
+        "CAD",
+        "AUD",
+        "CHF",
+        "SEK",
+        "NOK",
+        "DKK",
+        "PLN",
+        "INR",
+        "BRL",
+        "SGD",
+        "NZD"
+      ],
+      "default": "USD"
+    }
+  },
+  "sources": {
+    "payments": {
+      "fetch": "https://live.dodopayments.com/payments?status=succeeded&page_size=100&created_at_gte={$now | add:-2592000 | date:'iso':'UTC'}T00:00:00Z",
+      "auth": "$settings.key",
+      "select": "items",
+      "every": 900,
+      "on": "open"
+    },
+    "customers": {
+      "fetch": "https://live.dodopayments.com/customers?page_size=100&created_at_gte={$now | add:-2592000 | date:'iso':'UTC'}T00:00:00Z",
+      "auth": "$settings.key",
+      "select": "items",
+      "every": 3600
+    }
+  },
+  "actions": {
+    "check": {
+      "steps": [
+        {
+          "fetch": "https://live.dodopayments.com/customers?page_size=1",
+          "auth": "$settings.key"
+        }
+      ]
+    },
+    "refresh": {
+      "steps": [
+        {
+          "refresh": "payments"
+        },
+        {
+          "refresh": "customers"
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "row": [
+              {
+                "text": "Dodo Payments",
+                "emphasis": "strong"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "button": "Refresh",
+                "icon": "arrow.clockwise",
+                "icon_only": true,
+                "on": "refresh",
+                "style": "secondary"
+              }
+            ],
+            "align": "center"
+          },
+          {
+            "stat": "$payments | sum:'total_amount' | times:0.01 | currency:$settings.currency",
+            "label": "Last 30 days",
+            "size": "xl",
+            "tone": "good"
+          },
+          {
+            "grid": [
+              {
+                "stat": "{$payments | count}{$payments | count | map:{100:'+', else:''}}",
+                "label": "Payments",
+                "size": "m"
+              },
+              {
+                "stat": "{$customers | count}{$customers | count | map:{100:'+', else:''}}",
+                "label": "New customers",
+                "size": "m"
+              }
+            ],
+            "columns": {
+              "default": 2,
+              "narrow": 2
+            }
+          },
+          {
+            "text": "Updated {$meta.payments.updated | ago}",
+            "size": "s",
+            "emphasis": "subtle"
+          }
+        ],
+        "gap": "s"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "banknote",
+      "label": "$payments | sum:'total_amount' | times:0.01 | currency:$settings.currency",
+      "card": "main",
+      "in_menu": "card"
+    }
+  },
+  "style": {
+    "accent": "#1f8f4e",
+    "density": "compact"
+  }
+}

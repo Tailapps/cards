@@ -126,6 +126,30 @@ Other ways to install it are in the [docs](https://tailapps.com/docs/skills). Th
 | --- | --- |
 | [Today](today.json) | Your shop's day at a glance: orders, revenue, visitors and the latest orders, pushed by your shop's server straight to your iPhone and Mac, even while the Mac sleeps. |
 
+### Numbers
+
+Revenue, audience and market numbers in your menu bar and on your Dashboard, called straight from your device with no server in between. Keys stay in your Keychain and are only sent to the service they're for. These need the TailApps update after 1.8. Cards with a key are Mac only until keys reach the iPhone.
+
+| Card | What it does |
+| --- | --- |
+| [Stripe Revenue](stripe.json) | Your MRR, today's gross volume and new customers, with a read-only restricted key kept in your Keychain. Mac. |
+| [Polar Revenue](polar.json) | MRR, revenue over the last 30 days and active subscriptions, with an organization access token. Mac. |
+| [Gumroad Sales](gumroad.json) | Today's sales and revenue, and all-time totals across your products. Mac. |
+| [Lemon Squeezy Revenue](lemon-squeezy.json) | Your store's revenue over 30 days and all time, and active subscriptions. Mac. |
+| [Dodo Payments Revenue](dodo-payments.json) | Revenue, payments and new customers over the last 30 days. Mac. |
+| [ChartMogul MRR](chartmogul.json) | MRR, ARR and paying customers with a 30-day line. Mac. |
+| [TrustMRR](trustmrr.json) | A startup's verified MRR, last 30 days and total revenue. Mac. |
+| [GitHub Stats](github-stats.json) | Followers, stars, open pull requests and six months of contributions as a heatmap. Mac. |
+| [Hacker News Karma](hacker-news.json) | Karma for any username, from HN's public API. No key; Mac and iPhone. |
+| [Bluesky Stats](bluesky.json) | Followers, following and posts for any handle. No key; Mac and iPhone. |
+| [Reddit Karma](reddit-karma.json) | Karma and followers for any username. No key; Mac and iPhone. |
+| [Product Hunt Followers](product-hunt.json) | Your follower count, with a developer token. Mac. |
+| [Ahrefs Domain Rating](ahrefs.json) | Your site's Domain Rating from Ahrefs' free endpoint, with a free API key. Mac. |
+| [Exchange Rate](exchange-rate.json) | One rate you watch, like USD to EUR, from the European Central Bank. No key; Mac and iPhone. |
+| [Crypto Price](crypto-price.json) | A coin's price, 24-hour change and a 7-day line from CoinGecko. No key; Mac and iPhone. |
+| [RSS Headlines](rss.json) | The latest headlines from any RSS, Atom or JSON feed; click one to read it. Mac and iPhone. |
+| [Any API](any-api.json) | Values from any JSON web address: name each one and give its path, like data.0.mrr. Mac and iPhone. |
+
 ## License
 
 MIT, see [LICENSE](LICENSE).

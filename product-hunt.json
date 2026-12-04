@@ -1,0 +1,124 @@
+{
+  "schema": "tailapps/v0",
+  "app": "product-hunt",
+  "name": "Product Hunt Followers",
+  "description": "Your Product Hunt follower count, with a developer token kept in your Keychain.",
+  "icon": "person.2",
+  "version": 1,
+  "permissions": [
+    "net:api.producthunt.com"
+  ],
+  "settings": {
+    "key": {
+      "type": "connection",
+      "label": "Product Hunt developer token",
+      "kind": "bearer",
+      "required": true,
+      "test": "check"
+    }
+  },
+  "sources": {
+    "me": {
+      "fetch": "https://api.producthunt.com/v2/api/graphql",
+      "method": "POST",
+      "auth": "$settings.key",
+      "body": {
+        "query": "query { viewer { user { name username followersCount followingsCount } } }"
+      },
+      "select": "data.viewer.user",
+      "every": 1800,
+      "on": "open"
+    }
+  },
+  "actions": {
+    "check": {
+      "steps": [
+        {
+          "fetch": "https://api.producthunt.com/v2/api/graphql",
+          "method": "POST",
+          "auth": "$settings.key",
+          "body": {
+            "query": "query { viewer { user { id } } }"
+          }
+        }
+      ]
+    },
+    "refresh": {
+      "steps": [
+        {
+          "refresh": "me"
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "row": [
+              {
+                "text": "$me.name | default:'Product Hunt'",
+                "emphasis": "strong"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "button": "Refresh",
+                "icon": "arrow.clockwise",
+                "icon_only": true,
+                "on": "refresh",
+                "style": "secondary"
+              }
+            ],
+            "align": "center"
+          },
+          {
+            "stat": "$me.followersCount | number",
+            "label": "Followers",
+            "size": "xl",
+            "tone": "accent"
+          },
+          {
+            "grid": [
+              {
+                "stat": "$me.followingsCount | number",
+                "label": "Following",
+                "size": "m"
+              },
+              {
+                "stat": "@{$me.username}",
+                "label": "Username",
+                "size": "m"
+              }
+            ],
+            "columns": {
+              "default": 2,
+              "narrow": 2
+            }
+          },
+          {
+            "text": "Updated {$meta.me.updated | ago}",
+            "size": "s",
+            "emphasis": "subtle"
+          }
+        ],
+        "gap": "s"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "person.2",
+      "label": "$me.followersCount | compact",
+      "card": "main",
+      "in_menu": "card"
+    }
+  },
+  "style": {
+    "accent": "#b7791f",
+    "density": "compact"
+  }
+}

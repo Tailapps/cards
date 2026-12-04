@@ -1,0 +1,158 @@
+{
+  "schema": "tailapps/v0",
+  "app": "github-stats",
+  "name": "GitHub Stats",
+  "description": "Your GitHub followers, stars, open pull requests and a year of contributions, with a read-only token kept in your Keychain.",
+  "icon": "chevron.left.forwardslash.chevron.right",
+  "version": 1,
+  "permissions": [
+    "net:api.github.com"
+  ],
+  "settings": {
+    "key": {
+      "type": "connection",
+      "label": "GitHub token (read-only, no scopes needed)",
+      "kind": "bearer",
+      "required": true,
+      "test": "check"
+    },
+    "user": {
+      "type": "text",
+      "label": "GitHub username",
+      "required": true
+    }
+  },
+  "sources": {
+    "profile": {
+      "fetch": "https://api.github.com/users/{$settings.user | url}",
+      "auth": "$settings.key",
+      "every": 1800,
+      "on": "open"
+    },
+    "repos": {
+      "fetch": "https://api.github.com/users/{$settings.user | url}/repos?per_page=100&type=owner&sort=pushed",
+      "auth": "$settings.key",
+      "every": 3600
+    },
+    "prs": {
+      "fetch": "https://api.github.com/search/issues?per_page=1&q=is%3Apr+is%3Aopen+author%3A{$settings.user | url}",
+      "auth": "$settings.key",
+      "select": "total_count",
+      "every": 900
+    },
+    "calendar": {
+      "fetch": "https://api.github.com/graphql",
+      "method": "POST",
+      "auth": "$settings.key",
+      "body": {
+        "query": "query($login: String!) { user(login: $login) { contributionsCollection { contributionCalendar { totalContributions weeks { contributionDays { date value: contributionCount } } } } } }",
+        "variables": {
+          "login": "$settings.user"
+        }
+      },
+      "select": "data.user.contributionsCollection.contributionCalendar",
+      "every": 3600
+    }
+  },
+  "actions": {
+    "check": {
+      "steps": [
+        {
+          "fetch": "https://api.github.com/user",
+          "auth": "$settings.key"
+        }
+      ]
+    },
+    "refresh": {
+      "steps": [
+        {
+          "refresh": "profile"
+        },
+        {
+          "refresh": "repos"
+        },
+        {
+          "refresh": "prs"
+        },
+        {
+          "refresh": "calendar"
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "row": [
+              {
+                "text": "$profile.login | default:'GitHub'",
+                "emphasis": "strong"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "button": "Refresh",
+                "icon": "arrow.clockwise",
+                "icon_only": true,
+                "on": "refresh",
+                "style": "secondary"
+              }
+            ],
+            "align": "center"
+          },
+          {
+            "grid": [
+              {
+                "stat": "$repos | sum:'stargazers_count' | compact",
+                "label": "Stars",
+                "size": "m",
+                "tone": "accent"
+              },
+              {
+                "stat": "$profile.followers | compact",
+                "label": "Followers",
+                "size": "m"
+              },
+              {
+                "stat": "$prs | number",
+                "label": "Open PRs",
+                "size": "m"
+              }
+            ],
+            "columns": {
+              "default": 3,
+              "narrow": 2
+            }
+          },
+          {
+            "heatmap": "$calendar.weeks | pluck:'contributionDays' | flat",
+            "days": 182,
+            "hue": "green"
+          },
+          {
+            "text": "{$calendar.totalContributions | number} contributions in the last year",
+            "size": "s",
+            "emphasis": "subtle"
+          }
+        ],
+        "gap": "s"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "chevron.left.forwardslash.chevron.right",
+      "label": "★ {$repos | sum:'stargazers_count' | compact}",
+      "card": "main",
+      "in_menu": "card"
+    }
+  },
+  "style": {
+    "accent": "#4b5563",
+    "density": "compact"
+  }
+}

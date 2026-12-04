@@ -1,0 +1,142 @@
+{
+  "schema": "tailapps/v0",
+  "app": "chartmogul",
+  "name": "ChartMogul MRR",
+  "description": "ChartMogul's MRR, ARR and paying customers, with a read-only API key kept in your Keychain. Add the key as both the username and the password.",
+  "icon": "chart.xyaxis.line",
+  "version": 1,
+  "permissions": [
+    "net:api.chartmogul.com"
+  ],
+  "settings": {
+    "key": {
+      "type": "connection",
+      "label": "ChartMogul API key (as username and password)",
+      "kind": "basic",
+      "required": true,
+      "test": "check"
+    },
+    "currency": {
+      "type": "select",
+      "label": "Currency",
+      "options": [
+        "USD",
+        "EUR",
+        "GBP",
+        "CAD",
+        "AUD",
+        "CHF",
+        "SEK",
+        "NOK",
+        "DKK",
+        "PLN",
+        "INR",
+        "BRL",
+        "SGD",
+        "NZD"
+      ],
+      "default": "USD"
+    }
+  },
+  "sources": {
+    "metrics": {
+      "fetch": "https://api.chartmogul.com/v1/metrics/all?interval=day&start-date={$now | add:-2592000 | date:'iso'}&end-date={$now | date:'iso'}",
+      "auth": "$settings.key",
+      "select": "entries",
+      "every": 3600,
+      "on": "open"
+    }
+  },
+  "actions": {
+    "check": {
+      "steps": [
+        {
+          "fetch": "https://api.chartmogul.com/v1/ping",
+          "auth": "$settings.key"
+        }
+      ]
+    },
+    "refresh": {
+      "steps": [
+        {
+          "refresh": "metrics"
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "row": [
+              {
+                "text": "ChartMogul",
+                "emphasis": "strong"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "button": "Refresh",
+                "icon": "arrow.clockwise",
+                "icon_only": true,
+                "on": "refresh",
+                "style": "secondary"
+              }
+            ],
+            "align": "center"
+          },
+          {
+            "stat": "$metrics | limit:-1 | pick:'0.mrr' | times:0.01 | currency:$settings.currency",
+            "label": "MRR",
+            "size": "xl",
+            "tone": "good"
+          },
+          {
+            "grid": [
+              {
+                "stat": "$metrics | limit:-1 | pick:'0.arr' | times:0.01 | currency:$settings.currency",
+                "label": "ARR",
+                "size": "m"
+              },
+              {
+                "stat": "$metrics | limit:-1 | pick:'0.customers' | number",
+                "label": "Customers",
+                "size": "m"
+              }
+            ],
+            "columns": {
+              "default": 2,
+              "narrow": 2
+            }
+          },
+          {
+            "chart": "$metrics | pluck:'mrr'",
+            "kind": "line",
+            "height": "s"
+          },
+          {
+            "text": "Updated {$meta.metrics.updated | ago}",
+            "size": "s",
+            "emphasis": "subtle"
+          }
+        ],
+        "gap": "s"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "chart.xyaxis.line",
+      "label": "$metrics | limit:-1 | pick:'0.mrr' | times:0.01 | currency:$settings.currency",
+      "card": "main",
+      "in_menu": "card"
+    }
+  },
+  "style": {
+    "accent": "#1f8f4e",
+    "density": "compact"
+  }
+}

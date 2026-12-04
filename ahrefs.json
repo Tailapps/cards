@@ -1,0 +1,117 @@
+{
+  "schema": "tailapps/v0",
+  "app": "ahrefs",
+  "name": "Ahrefs Domain Rating",
+  "description": "Your site's Ahrefs Domain Rating, from Ahrefs' free endpoint, with a free API key kept in your Keychain.",
+  "icon": "link",
+  "version": 1,
+  "permissions": [
+    "net:api.ahrefs.com"
+  ],
+  "settings": {
+    "key": {
+      "type": "connection",
+      "label": "Ahrefs API key (free account)",
+      "kind": "bearer",
+      "required": true,
+      "test": "check"
+    },
+    "domain": {
+      "type": "text",
+      "label": "Domain, like example.com",
+      "required": true
+    }
+  },
+  "sources": {
+    "dr": {
+      "fetch": "https://api.ahrefs.com/v3/public/domain-rating-free?target={$settings.domain | url}",
+      "auth": "$settings.key",
+      "headers": {
+        "Accept": "application/json"
+      },
+      "select": "domain_rating",
+      "every": 21600,
+      "on": "open"
+    }
+  },
+  "actions": {
+    "check": {
+      "steps": [
+        {
+          "fetch": "https://api.ahrefs.com/v3/public/domain-rating-free?target=ahrefs.com",
+          "auth": "$settings.key",
+          "headers": {
+            "Accept": "application/json"
+          }
+        }
+      ]
+    },
+    "refresh": {
+      "steps": [
+        {
+          "refresh": "dr"
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "row": [
+              {
+                "text": "$settings.domain",
+                "emphasis": "strong"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "button": "Refresh",
+                "icon": "arrow.clockwise",
+                "icon_only": true,
+                "on": "refresh",
+                "style": "secondary"
+              }
+            ],
+            "align": "center"
+          },
+          {
+            "gauge": "$dr.domain_rating",
+            "min": 0,
+            "max": 100,
+            "label": "Domain Rating",
+            "size": "l",
+            "scale": [
+              "red",
+              "orange",
+              "yellow",
+              "green"
+            ]
+          },
+          {
+            "text": "Domain Rating by Ahrefs",
+            "size": "s",
+            "emphasis": "subtle"
+          }
+        ],
+        "gap": "s",
+        "align": "center"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "link",
+      "label": "DR {$dr.domain_rating | round}",
+      "card": "main",
+      "in_menu": "card"
+    }
+  },
+  "style": {
+    "accent": "#0f8b8d",
+    "density": "compact"
+  }
+}

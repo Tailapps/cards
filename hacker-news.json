@@ -1,0 +1,104 @@
+{
+  "schema": "tailapps/v0",
+  "app": "hacker-news",
+  "name": "Hacker News Karma",
+  "description": "Karma for any Hacker News username, read from HN's public API. No key, nothing to sign in to.",
+  "icon": "flame",
+  "version": 1,
+  "permissions": [
+    "net:hacker-news.firebaseio.com"
+  ],
+  "settings": {
+    "user": {
+      "type": "text",
+      "label": "Hacker News username",
+      "required": true
+    }
+  },
+  "sources": {
+    "profile": {
+      "fetch": "https://hacker-news.firebaseio.com/v0/user/{$settings.user | url}.json",
+      "every": 900,
+      "on": "open"
+    }
+  },
+  "actions": {
+    "refresh": {
+      "steps": [
+        {
+          "refresh": "profile"
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "row": [
+              {
+                "text": "$profile.id | default:'Hacker News'",
+                "emphasis": "strong"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "button": "Refresh",
+                "icon": "arrow.clockwise",
+                "icon_only": true,
+                "on": "refresh",
+                "style": "secondary"
+              }
+            ],
+            "align": "center"
+          },
+          {
+            "stat": "$profile.karma | number",
+            "label": "Karma",
+            "size": "xl",
+            "tone": "accent"
+          },
+          {
+            "grid": [
+              {
+                "stat": "$profile.submitted | count | number",
+                "label": "Submissions",
+                "size": "m"
+              },
+              {
+                "stat": "$profile.created | date:'year'",
+                "label": "Member since",
+                "size": "m"
+              }
+            ],
+            "columns": {
+              "default": 2,
+              "narrow": 2
+            }
+          },
+          {
+            "text": "Updated {$meta.profile.updated | ago}",
+            "size": "s",
+            "emphasis": "subtle"
+          }
+        ],
+        "gap": "s"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "flame",
+      "label": "$profile.karma | number",
+      "card": "main",
+      "in_menu": "card"
+    }
+  },
+  "style": {
+    "accent": "#b7791f",
+    "density": "compact"
+  }
+}

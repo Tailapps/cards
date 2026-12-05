@@ -4,7 +4,7 @@
   "name": "Stage Timer",
   "description": "Timer for talks: a rundown of segments, green, yellow and red as time runs out, overtime, and messages for the speaker. Run it on one device and show it big on another.",
   "icon": "stopwatch",
-  "version": 1,
+  "version": 2,
   "permissions": [],
   "state": {
     "rundown": {
@@ -531,6 +531,10 @@
     },
     {
       "id": "stage",
+      "style": {
+        "look": "poster",
+        "fill": "black"
+      },
       "layout": {
         "column": [
           {
@@ -541,29 +545,10 @@
                     "timer": "$ends_at",
                     "mode": "until",
                     "size": "fill"
-                  },
-                  {
-                    "row": [
-                      {
-                        "text": "$rundown | pick:$current | pick:'title' | default:'Stage timer'",
-                        "size": "xl",
-                        "emphasis": "strong",
-                        "grow": true
-                      },
-                      {
-                        "text": "{$current | add:1} of {$rundown | count}",
-                        "size": "s",
-                        "emphasis": "subtle",
-                        "when": "$rundown | count"
-                      }
-                    ],
-                    "align": "center",
-                    "gap": "s"
                   }
                 ],
                 "style": "tile",
                 "hue": "$now | times:-1 | add:$yellow_at | tone:{good:'>0', else:'warn'} | map:{good:'green', else:'yellow'}",
-                "gap": "xs",
                 "when": "$now | times:-1 | add:$red_at | tone:{good:'>0', else:'bad'} | map:{good:true, else:false}"
               },
               {
@@ -578,63 +563,24 @@
                     "text": "+{$ends_at | times:-1 | add:$now | duration:'clock'}",
                     "size": "fill",
                     "when": "$now | times:-1 | add:$ends_at | tone:{good:'>0', else:'bad'} | map:{good:false, else:true}"
-                  },
-                  {
-                    "row": [
-                      {
-                        "text": "$rundown | pick:$current | pick:'title' | default:'Stage timer'",
-                        "size": "xl",
-                        "emphasis": "strong",
-                        "grow": true
-                      },
-                      {
-                        "text": "{$current | add:1} of {$rundown | count}",
-                        "size": "s",
-                        "emphasis": "subtle",
-                        "when": "$rundown | count"
-                      }
-                    ],
-                    "align": "center",
-                    "gap": "s"
                   }
                 ],
                 "style": "tile",
                 "hue": "red",
-                "gap": "xs",
                 "when": "$now | times:-1 | add:$red_at | tone:{good:'>0', else:'bad'} | map:{good:false, else:true}"
               }
             ],
-            "when": "$status | map:{running:true, else:false}",
-            "gap": "s"
+            "when": "$status | map:{running:true, else:false}"
           },
           {
             "column": [
               {
                 "text": "$left | duration:'clock'",
                 "size": "fill"
-              },
-              {
-                "row": [
-                  {
-                    "text": "$rundown | pick:$current | pick:'title' | default:'Stage timer'",
-                    "size": "xl",
-                    "emphasis": "strong",
-                    "grow": true
-                  },
-                  {
-                    "text": "$status | map:{paused:'Paused', else:'Ready'}",
-                    "size": "s",
-                    "emphasis": "subtle",
-                    "when": "$rundown | count"
-                  }
-                ],
-                "align": "center",
-                "gap": "s"
               }
             ],
             "style": "tile",
             "hue": "$status | map:{paused:'gray', else:'blue'}",
-            "gap": "xs",
             "when": "$status | map:{running:false, else:true}"
           },
           {
@@ -642,15 +588,59 @@
               {
                 "text": "$message",
                 "size": "xxl",
-                "emphasis": "strong"
+                "emphasis": "strong",
+                "lines": 2
               }
             ],
             "style": "tile",
-            "hue": "indigo",
+            "hue": "white",
             "when": "$message"
+          },
+          {
+            "divider": true
+          },
+          {
+            "row": [
+              {
+                "badge": "{$current | add:1}",
+                "style": "round",
+                "size": "l",
+                "when": "$rundown | count"
+              },
+              {
+                "text": "$rundown | pick:$current | pick:'title' | default:'Stage timer'",
+                "size": "xl",
+                "lines": 2,
+                "grow": true
+              },
+              {
+                "column": [
+                  {
+                    "text": "$status | map:{paused:'Paused', idle:'Ready', else:''}",
+                    "size": "s",
+                    "emphasis": "subtle",
+                    "when": "$status | map:{running:false, else:true}"
+                  },
+                  {
+                    "text": "{$current | add:1} of {$rundown | count}",
+                    "size": "s",
+                    "emphasis": "subtle",
+                    "when": "$rundown | count"
+                  },
+                  {
+                    "text": "$now | time",
+                    "size": "l"
+                  }
+                ],
+                "gap": "xs",
+                "align": "end"
+              }
+            ],
+            "align": "center",
+            "gap": "m"
           }
         ],
-        "gap": "s"
+        "gap": "m"
       }
     }
   ],

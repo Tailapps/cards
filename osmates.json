@@ -1,0 +1,997 @@
+{
+  "schema": "tailapps/v0",
+  "app": "osmates",
+  "name": "OSMates",
+  "description": "Your OSMates machines: start, shut down, suspend, snapshot and peek, from your Mac. For your iPhone, turn on Show on my iPhone and Sync to My Devices: it works via your Mac.",
+  "version": 1,
+  "icon": "desktopcomputer",
+  "permissions": [
+    "script:list.sh",
+    "script:control.sh",
+    "script:peek.sh",
+    "open:url",
+    "inbox:shared",
+    "send:shared",
+    "inbox:ask",
+    "send:ask",
+    "inbox:done",
+    "send:done",
+    "inbox:peek",
+    "send:peek",
+    "clipboard.write"
+  ],
+  "settings": {
+    "share": {
+      "type": "toggle",
+      "label": "Show on my iPhone",
+      "default": false,
+      "platforms": [
+        "macos"
+      ]
+    }
+  },
+  "scripts": {
+    "list.sh": "#!/bin/sh\n# OSMates' machines as JSON: {\"vms\":[{id,name,system,state,ssh,menu}], \"running\": N, \"making\": N, \"choices\": [...]},\n# or with \"missing\" / \"error\". \"menu\" is which ⋯ menu a row gets (full: it can suspend). \"choices\" are the running\n# machines for Peek's picker. Changes nothing.\n# The osmates command: on the PATH, in ~/.local/bin (OSMates › Settings › Command Line), /usr/local/bin,\n# or OSMates' own copy inside the app.\nosm=$(command -v osmates 2>/dev/null)\nfor c in \"$HOME/.local/bin/osmates\" /usr/local/bin/osmates /Applications/OSMates.app/Contents/Helpers/osmates; do\n  [ -n \"$osm\" ] && break\n  [ -x \"$c\" ] && osm=$c\ndone\n# A failed command's message: a JSON error on stderr's last line (with --json), else its first non-empty line\n# (help hints follow the error).\nwhy() {\n  m=$(tail -n 1 \"$1\" | jq -Rr 'fromjson? | objects | (.error.message? // .message?) | strings' 2>/dev/null)\n  [ -n \"$m\" ] || m=$(grep -m 1 . \"$1\" | sed -E 's/^(osmates|Error): //')\n  printf '%s' \"$m\"\n}\n[ -n \"$osm\" ] || { echo '{\"missing\":true,\"vms\":[],\"running\":0,\"making\":0,\"choices\":[]}'; exit 0; }\nerr=\"${TMPDIR:-/tmp}/osmates-list-$$.err\"\nif ! out=$(\"$osm\" vm list --json 2>\"$err\"); then\n  jq -nc --arg e \"$(why \"$err\")\" '{vms: [], running: 0, making: 0, choices: [], error: (if $e == \"\" then \"osmates vm list failed\" else $e end)}'\n  rm -f \"$err\"; exit 0\nfi\nrm -f \"$err\"\nprintf '%s' \"$out\" | jq -c '(.machines // []) as $m | {\n  vms: [$m[] | {id: .status.id, name: .status.name, state: .status.state,\n        system: (.configuration.operatingSystem // \"\"), ssh: (.ssh.machine // \"\"),\n        menu: (if .status.state != \"running\" then \"none\" elif .status.canSuspend then \"full\" else \"basic\" end)}],\n  running: ([$m[] | select(.status.state == \"running\")] | length),\n  making: (.creations // [] | length),\n  choices: ([{label: \"First running machine\", value: \"\"}] + [$m[] | select(.status.state == \"running\") | {label: .status.name, value: .status.id}])\n}'\n",
+    "control.sh": "#!/bin/sh\n# Start, stop, suspend, resume or snapshot the OSMates machine with ID $2 ($3 is its name, for the message).\n# Always prints {\"ok\":…,\"message\":…} and exits 0, so the card (and the iPhone) can say what happened.\n# Start doesn't wait for the boot (the list shows Starting) and resumes a suspended machine where it was; Shut down asks the guest, then turns it off after 30 s;\n# Snapshot saves the disk (named with the time) while the machine keeps running.\n# The osmates command: on the PATH, in ~/.local/bin (OSMates › Settings › Command Line), /usr/local/bin,\n# or OSMates' own copy inside the app.\nosm=$(command -v osmates 2>/dev/null)\nfor c in \"$HOME/.local/bin/osmates\" /usr/local/bin/osmates /Applications/OSMates.app/Contents/Helpers/osmates; do\n  [ -n \"$osm\" ] && break\n  [ -x \"$c\" ] && osm=$c\ndone\n# A failed command's message: a JSON error on stderr's last line (with --json), else its first non-empty line\n# (help hints follow the error).\nwhy() {\n  m=$(tail -n 1 \"$1\" | jq -Rr 'fromjson? | objects | (.error.message? // .message?) | strings' 2>/dev/null)\n  [ -n \"$m\" ] || m=$(grep -m 1 . \"$1\" | sed -E 's/^(osmates|Error): //')\n  printf '%s' \"$m\"\n}\ncmd=$1\nid=$2\nname=${3:-$2}\nfail() { jq -nc --arg m \"$1\" '{ok: false, message: $m}'; exit 0; }\ncase \"$id\" in\n  \"\"|-*) fail \"Pick a machine\" ;;\nesac\n[ -n \"$osm\" ] || fail \"OSMates is not installed on this Mac\"\ncase \"$cmd\" in\n  start) past=\"Starting\"; set -- \"$osm\" vm start --wait none \"$id\" ;;\n  stop) past=\"Shutting down\"; set -- \"$osm\" vm stop \"$id\" ;;\n  suspend) past=\"Suspended\"; set -- \"$osm\" vm suspend \"$id\" ;;\n  resume) past=\"Resumed\"; set -- \"$osm\" vm resume \"$id\" ;;\n  snapshot) past=\"Took a snapshot of\"; set -- \"$osm\" snapshot create \"$id\" ;;\n  *) fail \"Unknown command: $cmd\" ;;\nesac\nerr=\"${TMPDIR:-/tmp}/osmates-control-$$.err\"\nif \"$@\" >/dev/null 2>\"$err\"; then\n  rm -f \"$err\"\n  jq -nc --arg m \"$past $name\" '{ok: true, message: $m}'\nelse\n  m=$(why \"$err\"); rm -f \"$err\"\n  fail \"${m:-osmates $cmd failed}\"\nfi\n",
+    "peek.sh": "#!/bin/sh\n# A screenshot of the OSMates machine with ID $1 (the first running machine when empty), for the Peek tab.\n# $2 is \"true\" to take one now; anything else prints {\"paused\":true} (Live is off).\n# Prints {\"vm\",\"path\",\"at\"} or {\"vm\",\"error\"}.\nid=$1\n[ \"$2\" = \"true\" ] || { echo '{\"paused\":true}'; exit 0; }\n# The osmates command: on the PATH, in ~/.local/bin (OSMates › Settings › Command Line), /usr/local/bin,\n# or OSMates' own copy inside the app.\nosm=$(command -v osmates 2>/dev/null)\nfor c in \"$HOME/.local/bin/osmates\" /usr/local/bin/osmates /Applications/OSMates.app/Contents/Helpers/osmates; do\n  [ -n \"$osm\" ] && break\n  [ -x \"$c\" ] && osm=$c\ndone\n# A failed command's message: a JSON error on stderr's last line (with --json), else its first non-empty line\n# (help hints follow the error).\nwhy() {\n  m=$(tail -n 1 \"$1\" | jq -Rr 'fromjson? | objects | (.error.message? // .message?) | strings' 2>/dev/null)\n  [ -n \"$m\" ] || m=$(grep -m 1 . \"$1\" | sed -E 's/^(osmates|Error): //')\n  printf '%s' \"$m\"\n}\nfail() { jq -nc --arg vm \"$1\" --arg e \"$2\" '{vm: $vm, error: $e}'; exit 0; }\n[ -n \"$osm\" ] || fail \"\" \"OSMates is not installed on this Mac\"\ncase \"$id\" in -*) fail \"\" \"Pick a machine\" ;; esac\n# The machine's name for the caption; with no ID, the first running machine.\nvm=$(\"$osm\" vm list --json 2>/dev/null | jq -r --arg id \"$id\" \\\n  '[(.machines // [])[].status | select(if $id == \"\" then .state == \"running\" else .id == $id end)][0] | select(.) | \"\\(.id)\\t\\(.name)\"')\n[ -n \"$vm\" ] || { [ -z \"$id\" ] && fail \"\" \"No machine is running\"; fail \"\" \"That machine isn't in OSMates any more\"; }\nid=${vm%%\"\t\"*}\nname=${vm#*\"\t\"}\n# The card's own tmp folder (the parent of this run's $TMPDIR): the card can show the picture and send it to\n# your iPhone from there, and TailApps empties it after a day. A Trusted run has no $TMPDIR: caches instead\n# (the Mac shows it, but it can't go to the iPhone).\nif [ -n \"$TMPDIR\" ]; then dir=$(dirname \"$TMPDIR\"); else dir=\"$HOME/Library/Caches/TailApps OSMates\"; mkdir -p \"$dir\"; fi\n# A new file each time, so a picture never changes under its caption; older ones go after 10 minutes.\nfind \"$dir\" -maxdepth 1 \\( -name 'peek-*.jpg' -o -name 'peek-*.png' \\) -mmin +10 -delete 2>/dev/null\nstamp=\"$(date +%s)-$$\"\npng=\"${TMPDIR:-$dir}/peek-$stamp.png\"\nfile=\"$dir/peek-$stamp.jpg\"\nerr=\"${TMPDIR:-/tmp}/osmates-peek-$$.err\"\nif ! \"$osm\" vm screenshot \"$id\" -o \"$png\" >/dev/null 2>\"$err\"; then\n  m=$(why \"$err\"); rm -f \"$png\" \"$err\"; fail \"$name\" \"${m:-No picture}\"\nfi\n# OSMates saves a full-size PNG: a 960-wide JPEG is enough for a card and quick to send to the iPhone.\nif ! /usr/bin/sips -Z 960 -s format jpeg \"$png\" --out \"$file\" >/dev/null 2>&1; then\n  rm -f \"$png\" \"$err\"; fail \"$name\" \"Couldn't shrink the picture\"\nfi\nrm -f \"$png\" \"$err\"\njq -nc --arg vm \"$name\" --arg p \"$file\" --argjson at \"$(date +%s)\" '{vm: $vm, path: $p, at: $at}'\n"
+  },
+  "state": {
+    "vms": {
+      "type": "object",
+      "default": {
+        "vms": [],
+        "running": 0,
+        "making": 0,
+        "choices": []
+      }
+    },
+    "last": {
+      "type": "object",
+      "default": {}
+    },
+    "peek_vm": {
+      "type": "text",
+      "default": ""
+    },
+    "peek_live": {
+      "type": "bool",
+      "default": false
+    },
+    "peek": {
+      "type": "object",
+      "default": {}
+    },
+    "mac": {
+      "type": "text",
+      "default": ""
+    },
+    "target": {
+      "type": "any",
+      "default": ""
+    },
+    "target_do": {
+      "type": "text",
+      "default": ""
+    },
+    "phone_peek": {
+      "type": "object",
+      "default": {}
+    }
+  },
+  "sources": {
+    "vms": {
+      "script": "list.sh",
+      "every": 10,
+      "on": "open",
+      "platforms": [
+        "macos"
+      ],
+      "on_change": "report"
+    },
+    "shot": {
+      "script": "peek.sh",
+      "args": [
+        "$peek_vm",
+        "$peek_live"
+      ],
+      "every": 30,
+      "timeout": 60,
+      "platforms": [
+        "macos"
+      ],
+      "on_change": {
+        "action": "keep_shot",
+        "watch": "{$shot.at}{$shot.error}"
+      }
+    },
+    "shared": {
+      "inbox": "shared",
+      "on_receive": "heard",
+      "platforms": [
+        "ios"
+      ]
+    },
+    "asks": {
+      "inbox": "ask",
+      "on_receive": "asked",
+      "platforms": [
+        "macos"
+      ]
+    },
+    "results": {
+      "inbox": "done",
+      "on_receive": "finished",
+      "platforms": [
+        "ios"
+      ]
+    },
+    "peeks": {
+      "inbox": "peek",
+      "on_receive": "got_peek",
+      "platforms": [
+        "ios"
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "tabs": [
+              {
+                "label": "Machines",
+                "icon": "desktopcomputer",
+                "count": "$vms.running",
+                "children": [
+                  {
+                    "column": [
+                      {
+                        "text": "OSMates isn't on this Mac. Install it, and this card finds it.",
+                        "emphasis": "subtle"
+                      },
+                      {
+                        "button": "Get OSMates",
+                        "icon": "arrow.down.circle",
+                        "on": "get_osmates",
+                        "style": "secondary"
+                      }
+                    ],
+                    "gap": "s",
+                    "when": "$vms.missing"
+                  },
+                  {
+                    "text": "$vms.error",
+                    "tone": "bad",
+                    "size": "s",
+                    "when": "$vms.error"
+                  },
+                  {
+                    "list": "$vms.vms",
+                    "empty": "No machines in OSMates yet",
+                    "item": {
+                      "cell": "$item.name",
+                      "subtitle": "{$item.state | map:{running:'Running', starting:'Starting', stopping:'Shutting down', stopped:'Off', suspended:'Suspended', paused:'Paused', failed:'Failed', offline:'Offline'}} · {$item.system | map:{linux:'Linux', macOS:'macOS', windows:'Windows', freeBSD:'FreeBSD', else:'Machine'}}",
+                      "status": "$item.state | tone:{running:'good', paused:'warn', failed:'bad', offline:'bad', starting:'accent', stopping:'accent', else:'neutral'}",
+                      "trailing": {
+                        "row": [
+                          {
+                            "button": "Start",
+                            "icon": "play.fill",
+                            "icon_only": true,
+                            "size": "s",
+                            "on": "control",
+                            "args": {
+                              "do": "start",
+                              "id": "$item.id",
+                              "name": "$item.name"
+                            },
+                            "disabled": "$running.control",
+                            "when": "$item.state | map:{stopped:true, suspended:true, failed:true, else:false}"
+                          },
+                          {
+                            "button": "Resume",
+                            "icon": "playpause.fill",
+                            "icon_only": true,
+                            "size": "s",
+                            "on": "control",
+                            "args": {
+                              "do": "resume",
+                              "id": "$item.id",
+                              "name": "$item.name"
+                            },
+                            "disabled": "$running.control",
+                            "when": "$item.state | map:{paused:true, else:false}"
+                          },
+                          {
+                            "menu": "More for {$item.name}",
+                            "icon": "ellipsis",
+                            "icon_only": true,
+                            "disabled": "$running.control",
+                            "when": "$item.menu | map:{full:true, else:false}",
+                            "items": [
+                              {
+                                "label": "Take a snapshot",
+                                "on": "control",
+                                "args": {
+                                  "do": "snapshot",
+                                  "id": "$item.id",
+                                  "name": "$item.name"
+                                }
+                              },
+                              {
+                                "label": "Suspend",
+                                "on": "control",
+                                "args": {
+                                  "do": "suspend",
+                                  "id": "$item.id",
+                                  "name": "$item.name"
+                                }
+                              },
+                              {
+                                "label": "Copy ssh command",
+                                "on": "copy_ssh",
+                                "args": {
+                                  "ssh": "$item.ssh"
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "menu": "More for {$item.name}",
+                            "icon": "ellipsis",
+                            "icon_only": true,
+                            "disabled": "$running.control",
+                            "when": "$item.menu | map:{basic:true, else:false}",
+                            "items": [
+                              {
+                                "label": "Take a snapshot",
+                                "on": "control",
+                                "args": {
+                                  "do": "snapshot",
+                                  "id": "$item.id",
+                                  "name": "$item.name"
+                                }
+                              },
+                              {
+                                "label": "Copy ssh command",
+                                "on": "copy_ssh",
+                                "args": {
+                                  "ssh": "$item.ssh"
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "button": "Shut down",
+                            "icon": "stop.fill",
+                            "icon_only": true,
+                            "size": "s",
+                            "on": "control",
+                            "args": {
+                              "do": "stop",
+                              "id": "$item.id",
+                              "name": "$item.name"
+                            },
+                            "disabled": "$running.control",
+                            "confirm": "Shut down {$item.name}?",
+                            "when": "$item.state | map:{running:true, else:false}"
+                          }
+                        ],
+                        "gap": "xs"
+                      }
+                    }
+                  },
+                  {
+                    "badge": "Working…",
+                    "tone": "accent",
+                    "busy": true,
+                    "when": "$running.control"
+                  },
+                  {
+                    "text": "$last.message",
+                    "size": "s",
+                    "tone": "$last.ok | map:{true:'neutral', else:'bad'}",
+                    "when": "$last.message"
+                  },
+                  {
+                    "badge": "Making {$vms.making}",
+                    "tone": "accent",
+                    "busy": true,
+                    "when": "$vms.making"
+                  },
+                  {
+                    "text": "{$vms.running} running · updated {$meta.vms.updated | ago}",
+                    "size": "xs",
+                    "emphasis": "subtle",
+                    "when": "$meta.vms.updated"
+                  }
+                ]
+              },
+              {
+                "label": "Peek",
+                "icon": "eye",
+                "children": [
+                  {
+                    "row": [
+                      {
+                        "field": "Machine",
+                        "type": "select",
+                        "value": "$peek_vm",
+                        "options": "$vms.choices",
+                        "on_change": "pick_peek",
+                        "grow": true
+                      },
+                      {
+                        "button": "Take a look",
+                        "icon": "camera",
+                        "icon_only": true,
+                        "on": "peek_now",
+                        "disabled": "$running.peek_now"
+                      }
+                    ],
+                    "align": "center",
+                    "gap": "s"
+                  },
+                  {
+                    "field": "Live",
+                    "type": "toggle",
+                    "bind": "$peek_live"
+                  },
+                  {
+                    "image": "$peek.path",
+                    "height": "xl",
+                    "fit": "fit",
+                    "preview": true,
+                    "alt": "Screen of {$peek.vm}",
+                    "when": "$peek.path"
+                  },
+                  {
+                    "text": "$peek.error",
+                    "tone": "bad",
+                    "size": "s",
+                    "when": "$peek.error"
+                  },
+                  {
+                    "text": "{$peek.vm} · {$peek.at | ago}",
+                    "size": "xs",
+                    "emphasis": "subtle",
+                    "when": "$peek.at"
+                  },
+                  {
+                    "text": "Live takes a look every 30 seconds.",
+                    "size": "xs",
+                    "emphasis": "subtle"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "gap": "s"
+      }
+    },
+    {
+      "id": "phone",
+      "layout": {
+        "column": [
+          {
+            "text": "OSMates isn't on your Mac. Install it there, and this card finds it.",
+            "emphasis": "subtle",
+            "when": "$vms.missing"
+          },
+          {
+            "text": "$vms.error",
+            "tone": "bad",
+            "size": "s",
+            "when": "$vms.error"
+          },
+          {
+            "list": "$vms.vms",
+            "empty": "Nothing from your Mac yet. In the OSMates card in TailApps on your Mac, turn on Show on my iPhone, and Sync to My Devices on both.",
+            "item": {
+              "cell": "$item.name",
+              "subtitle": "{$item.state | map:{running:'Running', starting:'Starting', stopping:'Shutting down', stopped:'Off', suspended:'Suspended', paused:'Paused', failed:'Failed', offline:'Offline'}} · {$item.system | map:{linux:'Linux', macOS:'macOS', windows:'Windows', freeBSD:'FreeBSD', else:'Machine'}}",
+              "status": "$item.state | tone:{running:'good', paused:'warn', failed:'bad', offline:'bad', starting:'accent', stopping:'accent', else:'neutral'}",
+              "trailing": {
+                "row": [
+                  {
+                    "button": "Start",
+                    "icon": "play.fill",
+                    "size": "s",
+                    "on": "ask",
+                    "args": {
+                      "do": "start",
+                      "id": "$item.id",
+                      "name": "$item.name"
+                    },
+                    "when": "$item.state | map:{stopped:true, suspended:true, failed:true, else:false}"
+                  },
+                  {
+                    "button": "Resume",
+                    "icon": "playpause.fill",
+                    "size": "s",
+                    "on": "ask",
+                    "args": {
+                      "do": "resume",
+                      "id": "$item.id",
+                      "name": "$item.name"
+                    },
+                    "when": "$item.state | map:{paused:true, else:false}"
+                  },
+                  {
+                    "menu": "More for {$item.name}",
+                    "icon": "ellipsis",
+                    "icon_only": true,
+                    "when": "$item.menu | map:{full:true, else:false}",
+                    "items": [
+                      {
+                        "label": "Peek",
+                        "on": "ask_peek",
+                        "args": {
+                          "id": "$item.id",
+                          "name": "$item.name"
+                        }
+                      },
+                      {
+                        "label": "Suspend",
+                        "on": "ask",
+                        "args": {
+                          "do": "suspend",
+                          "id": "$item.id",
+                          "name": "$item.name"
+                        }
+                      },
+                      {
+                        "label": "Take a snapshot",
+                        "on": "ask",
+                        "args": {
+                          "do": "snapshot",
+                          "id": "$item.id",
+                          "name": "$item.name"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "menu": "More for {$item.name}",
+                    "icon": "ellipsis",
+                    "icon_only": true,
+                    "when": "$item.menu | map:{basic:true, else:false}",
+                    "items": [
+                      {
+                        "label": "Peek",
+                        "on": "ask_peek",
+                        "args": {
+                          "id": "$item.id",
+                          "name": "$item.name"
+                        }
+                      },
+                      {
+                        "label": "Take a snapshot",
+                        "on": "ask",
+                        "args": {
+                          "do": "snapshot",
+                          "id": "$item.id",
+                          "name": "$item.name"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "button": "Shut down",
+                    "icon": "stop.fill",
+                    "size": "s",
+                    "on": "ask",
+                    "args": {
+                      "do": "stop",
+                      "id": "$item.id",
+                      "name": "$item.name"
+                    },
+                    "style": "destructive",
+                    "confirm": "Shut down {$item.name}?",
+                    "when": "$item.state | map:{running:true, else:false}"
+                  }
+                ],
+                "gap": "xs"
+              }
+            }
+          },
+          {
+            "image": "$phone_peek.path",
+            "height": "xl",
+            "fit": "fit",
+            "preview": true,
+            "alt": "Screen of {$phone_peek.vm}",
+            "when": "$phone_peek.path"
+          },
+          {
+            "text": "{$phone_peek.vm} · {$phone_peek.at | ago}",
+            "size": "xs",
+            "emphasis": "subtle",
+            "when": "$phone_peek.path"
+          },
+          {
+            "text": "$last.message",
+            "size": "s",
+            "tone": "$last.ok | map:{true:'neutral', else:'bad'}",
+            "when": "$last.message"
+          },
+          {
+            "row": [
+              {
+                "text": "Runs on your Mac: keep it awake with TailApps open.",
+                "size": "xs",
+                "emphasis": "subtle",
+                "grow": true
+              },
+              {
+                "button": "Ask my Mac",
+                "icon": "arrow.clockwise",
+                "icon_only": true,
+                "size": "s",
+                "on": "ask_list"
+              }
+            ],
+            "align": "center",
+            "gap": "s"
+          }
+        ],
+        "gap": "s"
+      }
+    }
+  ],
+  "actions": {
+    "control": {
+      "args": {
+        "do": "enum:start|stop|suspend|resume|snapshot",
+        "id": "text",
+        "name": "text"
+      },
+      "timeout": 130,
+      "steps": [
+        {
+          "script": "control.sh",
+          "args": [
+            "$args.do",
+            "$args.id",
+            "$args.name"
+          ],
+          "timeout": 120,
+          "as": "r"
+        },
+        {
+          "set": {
+            "last": "$r"
+          }
+        },
+        {
+          "refresh": "vms"
+        }
+      ]
+    },
+    "report": {
+      "steps": [
+        {
+          "if": "$settings.share",
+          "then": [
+            {
+              "send": {
+                "shared": "$vms"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "heard": {
+      "steps": [
+        {
+          "if": "$args.event.running | map:{null:false, else:true}",
+          "then": [
+            {
+              "set": {
+                "vms": "$args.event",
+                "mac": "$args.from_id"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "ask": {
+      "args": {
+        "do": "enum:start|stop|suspend|resume|snapshot",
+        "id": "text",
+        "name": "text"
+      },
+      "steps": [
+        {
+          "send": {
+            "ask": {
+              "do": "$args.do",
+              "id": "$args.id",
+              "name": "$args.name",
+              "at": "$now"
+            }
+          },
+          "to": "$mac"
+        },
+        {
+          "set": {
+            "last": {
+              "ok": true,
+              "message": "Asked your Mac…"
+            }
+          }
+        }
+      ]
+    },
+    "ask_peek": {
+      "args": {
+        "id": "text",
+        "name": "text"
+      },
+      "steps": [
+        {
+          "send": {
+            "ask": {
+              "do": "peek",
+              "id": "$args.id",
+              "name": "$args.name",
+              "at": "$now"
+            }
+          },
+          "to": "$mac"
+        },
+        {
+          "set": {
+            "last": {
+              "ok": true,
+              "message": "Asked your Mac for a look at {$args.name}…"
+            }
+          }
+        }
+      ]
+    },
+    "got_peek": {
+      "steps": [
+        {
+          "if": "$args.file",
+          "then": [
+            {
+              "set": {
+                "phone_peek": {
+                  "vm": "$args.event.vm",
+                  "at": "$args.event.at",
+                  "path": "$args.file"
+                },
+                "last": {}
+              }
+            }
+          ],
+          "else": [
+            {
+              "set": {
+                "last": {
+                  "ok": false,
+                  "message": "The picture didn't come through from your Mac. Try again."
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "ask_list": {
+      "steps": [
+        {
+          "send": {
+            "ask": {
+              "do": "list",
+              "at": "$now"
+            }
+          }
+        },
+        {
+          "set": {
+            "last": {
+              "ok": true,
+              "message": "Asked your Mac…"
+            }
+          }
+        }
+      ]
+    },
+    "asked": {
+      "timeout": 130,
+      "steps": [
+        {
+          "if": "$settings.share",
+          "then": [
+            {
+              "if": "$args.event.at | times:-1 | add:$now | tone:{good:'<=120', else:'bad'} | map:{good:true, else:false}",
+              "then": [
+                {
+                  "if": "$args.event.do | map:{start:true, stop:true, suspend:true, resume:true, snapshot:true, else:false}",
+                  "then": [
+                    {
+                      "set": {
+                        "target": "$vms.vms | where:'id':$args.event.id | pick:0 | default:''",
+                        "target_do": "$args.event.do | map:{start:'start', stop:'stop', suspend:'suspend', resume:'resume', snapshot:'snapshot', else:''}"
+                      }
+                    },
+                    {
+                      "if": "$target.id",
+                      "then": [
+                        {
+                          "script": "control.sh",
+                          "args": [
+                            "$target_do",
+                            "$target.id",
+                            "$target.name"
+                          ],
+                          "timeout": 120,
+                          "as": "r"
+                        },
+                        {
+                          "set": {
+                            "last": "$r"
+                          }
+                        },
+                        {
+                          "refresh": "vms"
+                        },
+                        {
+                          "send": {
+                            "done": "$r"
+                          },
+                          "to": "$args.from_id",
+                          "alert": "$r.message"
+                        }
+                      ],
+                      "else": [
+                        {
+                          "send": {
+                            "done": {
+                              "ok": false,
+                              "message": "Your Mac has no such machine any more"
+                            }
+                          },
+                          "to": "$args.from_id"
+                        }
+                      ]
+                    }
+                  ],
+                  "else": [
+                    {
+                      "if": "$args.event.do | map:{peek:true, else:false}",
+                      "then": [
+                        {
+                          "set": {
+                            "target": "$vms.vms | where:'id':$args.event.id | pick:0 | default:''"
+                          }
+                        },
+                        {
+                          "if": "$target.id",
+                          "then": [
+                            {
+                              "script": "peek.sh",
+                              "args": [
+                                "$target.id",
+                                "true"
+                              ],
+                              "timeout": 55,
+                              "as": "s"
+                            },
+                            {
+                              "if": "$s.path",
+                              "then": [
+                                {
+                                  "send": {
+                                    "peek": {
+                                      "vm": "$s.vm",
+                                      "at": "$s.at"
+                                    }
+                                  },
+                                  "file": "$s.path",
+                                  "to": "$args.from_id"
+                                }
+                              ],
+                              "else": [
+                                {
+                                  "send": {
+                                    "done": {
+                                      "ok": false,
+                                      "message": "$s.error | default:'No picture'"
+                                    }
+                                  },
+                                  "to": "$args.from_id"
+                                }
+                              ]
+                            }
+                          ],
+                          "else": [
+                            {
+                              "send": {
+                                "done": {
+                                  "ok": false,
+                                  "message": "Your Mac has no such machine any more"
+                                }
+                              },
+                              "to": "$args.from_id"
+                            }
+                          ]
+                        }
+                      ],
+                      "else": [
+                        {
+                          "send": {
+                            "shared": "$vms"
+                          },
+                          "to": "$args.from_id"
+                        },
+                        {
+                          "send": {
+                            "done": {
+                              "ok": true,
+                              "message": "Up to date"
+                            }
+                          },
+                          "to": "$args.from_id"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "else": [
+                {
+                  "send": {
+                    "done": {
+                      "ok": false,
+                      "message": "Your Mac got that too late, so it did nothing. Try again."
+                    }
+                  },
+                  "to": "$args.from_id"
+                }
+              ]
+            }
+          ],
+          "else": [
+            {
+              "send": {
+                "done": {
+                  "ok": false,
+                  "message": "Turn on Show on my iPhone in the OSMates card in TailApps on your Mac"
+                }
+              },
+              "to": "$args.from_id"
+            }
+          ]
+        }
+      ]
+    },
+    "finished": {
+      "steps": [
+        {
+          "if": "$args.event.message",
+          "then": [
+            {
+              "set": {
+                "last": "$args.event"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "keep_shot": {
+      "steps": [
+        {
+          "if": "$shot.paused",
+          "else": [
+            {
+              "set": {
+                "peek": "$shot"
+              }
+            }
+          ],
+          "then": []
+        }
+      ]
+    },
+    "peek_now": {
+      "timeout": 60,
+      "steps": [
+        {
+          "script": "peek.sh",
+          "args": [
+            "$peek_vm",
+            "true"
+          ],
+          "timeout": 50,
+          "as": "s"
+        },
+        {
+          "set": {
+            "peek": "$s"
+          }
+        }
+      ]
+    },
+    "pick_peek": {
+      "steps": [
+        {
+          "set": {
+            "peek_vm": "$args.value"
+          }
+        },
+        {
+          "script": "peek.sh",
+          "args": [
+            "$args.value",
+            "true"
+          ],
+          "timeout": 50,
+          "as": "s"
+        },
+        {
+          "set": {
+            "peek": "$s"
+          }
+        }
+      ]
+    },
+    "get_osmates": {
+      "steps": [
+        {
+          "open": "https://osmates.com/download"
+        }
+      ]
+    },
+    "copy_ssh": {
+      "args": {
+        "ssh": "text"
+      },
+      "steps": [
+        {
+          "if": "$args.ssh",
+          "then": [
+            {
+              "clipboard.write": {
+                "text": "ssh {$args.ssh}"
+              }
+            },
+            {
+              "toast": "Copied ssh {$args.ssh}"
+            }
+          ],
+          "else": [
+            {
+              "toast": "This machine has no ssh name yet"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "views": {
+    "menubar": {
+      "icon": "desktopcomputer",
+      "label": "{$vms.running} running",
+      "label_tone": "$vms.running | tone:{good:'>0', else:'neutral'}",
+      "label_icon": "$vms.missing | map:{true:'exclamationmark.triangle', else:'desktopcomputer'}",
+      "card": "main",
+      "in_menu": "card"
+    },
+    "floating": {
+      "card": "main",
+      "width": "default"
+    },
+    "phone": {
+      "card": "phone"
+    }
+  }
+}

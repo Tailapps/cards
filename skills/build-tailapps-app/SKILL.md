@@ -19,8 +19,9 @@ The user expects two things from every app you make:
 3. **Check real data.** Before you bind to a CLI's or API's fields, run it or fetch it once and look at the real output.
 4. **Write the app**, covering every surface (below) and the device plan (below).
 5. **Validate.** Call `validate_app { app, targets: ["macos", "ios"] }`. Fix every error. Then read `warnings`, `targets`, `surfaces` and `suggestions`, and fix what applies.
-6. **Install.** Call `create_app`. Use `kind: "scratch"` for a one-off task UI, and the default `kept` otherwise. To change it later, call `update_app` with the whole document.
-7. **Check it works.** Use `get_state` to see what sources returned, and `run_action` to try a button. Then tell the user what to approve and set up. If the app talks across devices, that includes ⋯ › **Sync to My Devices** on each device.
+6. **Look at it.** If your tools include `preview_app` (TailApps on this Mac), call `preview_app { app, state: { … a few sample rows … }, surfaces: ["menu", "phone"] }` and look at the pictures before you install: text cut off or wrapping badly, a row wider than the card (its `notes` say so), an empty list, a card too tall for the menu, a weak dark look. Fix the document and look again; it's cheap. Pass `state` with realistic sample values, or you'll only see the empty card.
+7. **Install.** Call `create_app`. Use `kind: "scratch"` for a one-off task UI, and the default `kept` otherwise. To change it later, call `update_app` with the whole document.
+8. **Check it works.** Use `get_state` to see what sources returned, `run_action` to try a button, and `preview_app { app_id }` to see the card with its live data. Then tell the user what to approve and set up. If the app talks across devices, that includes ⋯ › **Sync to My Devices** on each device.
 
 ## Surfaces: give every one a deliberate answer
 
@@ -249,6 +250,7 @@ No script needed for these. A source `{ "system": "audio" }` (or `network`, `pow
 ## Before you call create_app
 
 - [ ] `validate_app` with `targets: ["macos", "ios"]` has no errors, and you've read `warnings`, `surfaces` and `suggestions`.
+- [ ] With `preview_app`: you've looked at the menu card (and `phone`, `pop_out` if it has its own) in light and dark, with sample data, and nothing is cut off.
 - [ ] `views.menubar` has a `card` or `row` choice and a short `label` (with `label_tone` and `label_icon` if the state changes).
 - [ ] `views.floating` is set if people keep the app open, or if `shortcuts.open` should pop it out.
 - [ ] The menubar card works alone, for the Dashboard and the phone default.

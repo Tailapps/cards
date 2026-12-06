@@ -618,8 +618,7 @@
                                 "on": "ask_group",
                                 "args": {
                                   "build": "$item.latest.id"
-                                },
-                                "when": "$item.latest.id"
+                                }
                               },
                               {
                                 "label": "Open in App Store Connect",

@@ -1,0 +1,1747 @@
+{
+  "schema": "tailapps/v0",
+  "app": "app-store-connect",
+  "name": "App Store Connect",
+  "description": "Builds, TestFlight, App Store review, feedback and reviews of your apps, from the asc command line. On your iPhone too, via your Mac (Show on my iPhone + Sync to My Devices).",
+  "version": 1,
+  "icon": "app.badge.checkmark",
+  "permissions": [
+    "script:status.sh",
+    "script:inbox.sh",
+    "script:act.sh",
+    "uses:asc",
+    "open:url",
+    "clipboard.write",
+    "notify",
+    "inbox:shared",
+    "send:shared",
+    "inbox:shared-fb",
+    "send:shared-fb",
+    "inbox:ask",
+    "send:ask",
+    "inbox:done",
+    "send:done"
+  ],
+  "settings": {
+    "apps": {
+      "type": "text",
+      "label": "Apps (names or bundle IDs, comma-separated; empty for all)",
+      "default": "",
+      "platforms": [
+        "macos"
+      ]
+    },
+    "notify": {
+      "type": "toggle",
+      "label": "Notify me when a build, review or tester says something new",
+      "default": true,
+      "platforms": [
+        "macos"
+      ]
+    },
+    "share": {
+      "type": "toggle",
+      "label": "Show on my iPhone",
+      "default": false,
+      "platforms": [
+        "macos"
+      ]
+    }
+  },
+  "scripts": {
+    "status.sh": "#!/bin/sh\n# The asc command (App Store Connect CLI, asccli.sh): on the PATH, from Homebrew, or from its install script.\nexport DO_NOT_TRACK=1\nasc=$(command -v asc 2>/dev/null)\nfor c in /opt/homebrew/bin/asc /usr/local/bin/asc \"$HOME/.local/bin/asc\"; do\n  [ -n \"$asc\" ] && break\n  [ -x \"$c\" ] && asc=$c\ndone\nt=$(mktemp -d \"${TMPDIR:-/tmp}/asc.XXXXXX\") || exit 1\ntrap 'rm -rf \"$t\"' EXIT\n# A failed command's message: asc's JSON error on stderr's last line (--error-format json), else its first line.\n# \"signed_out\" when asc has no key to sign in with.\nwhy() {\n  m=$(tail -n 1 \"$t/err\" 2>/dev/null | jq -Rr 'fromjson? | .error | objects | if .type == \"authentication_required\" then \"signed_out\" else (.message // empty) end' 2>/dev/null)\n  [ -n \"$m\" ] || m=$(grep -m 1 . \"$t/err\" 2>/dev/null | sed -E 's/^Error: //')\n  printf '%s' \"$m\"\n}\n# Read-only: asc refuses anything that would change App Store Connect.\nq() { \"$asc\" --error-format json --read-only \"$@\" --output json 2>\"$t/err\"; }\n# The apps to show, in $t/pick.json as {total, matched, unmatched, picked: [{id, name, bundle}]}: the Apps setting's\n# names, bundle IDs or Apple IDs ($1, comma-separated), else all of them; at most 8.\npick_apps() {\n  q apps list --limit 200 --sort name >\"$t/apps.json\" || return 1\n  jq -c --arg want \"$1\" '\n    [(.data // [])[] | {id, name: (.attributes.name // .id), bundle: (.attributes.bundleId // \"\")}] as $all\n    | [$want | split(\",\")[] | gsub(\"^\\\\s+|\\\\s+$\"; \"\") | ascii_downcase | select(. != \"\")] as $w\n    | def hit($a): . == ($a.name | ascii_downcase) or . == ($a.bundle | ascii_downcase) or . == $a.id;\n    (if ($w | length) == 0 then $all else [$all[] | . as $a | select($w | any(hit($a)))] end) as $p\n    | {total: ($all | length), filtered: (($w | length) > 0), matched: ($p | length),\n       unmatched: [$w[] | . as $n | select([$all[] | . as $a | $n | hit($a)] | any | not)], picked: $p[:8]}' \"$t/apps.json\" >\"$t/pick.json\"\n}\n# A cache file from an earlier run, or null when there's none or it doesn't read as JSON (then it starts afresh).\ncached() {\n  if [ -s \"$cache/$1\" ] && jq -e 'type == \"object\"' \"$cache/$1\" >/dev/null 2>&1; then cat \"$cache/$1\"; else echo null; fi\n}\n# Replace a cache file in one go, so a run that overlaps another never reads half of it.\nkeep() {\n  k=$(mktemp \"$cache/.$1.XXXXXX\" 2>/dev/null) || return 0\n  if cat >\"$k\" && [ -s \"$k\" ]; then mv -f \"$k\" \"$cache/$1\"; else rm -f \"$k\"; fi\n}\n# Where the card remembers what it saw last time, to tell you what changed (never your keys or anything secret).\ncache=\"$HOME/Library/Caches/TailApps App Store Connect\"\n[ -d \"$HOME/Library/Caches\" ] || cache=\"${XDG_CACHE_HOME:-$HOME/.cache}/tailapps-app-store-connect\"\nmkdir -p \"$cache\" 2>/dev/null\n# Your apps in App Store Connect, read-only: each app's App Store version and review state and its newest builds with\n# their TestFlight state and groups. $1: the Apps setting (empty: all your apps, up to 8).\n# Prints {apps, builds, headline, tone, busy, news} or {missing} / {signed_out} / {error}. \"news\" is what changed\n# since the last look that's worth a notification (a build finished processing, a review result), else \"\".\n[ -n \"$asc\" ] || { echo '{\"missing\":true,\"apps\":[],\"builds\":[],\"headline\":\"asc missing\",\"tone\":\"warn\",\"busy\":0,\"news\":\"\"}'; exit 0; }\nif ! pick_apps \"$1\"; then\n  m=$(why)\n  [ \"$m\" = signed_out ] && { echo '{\"signed_out\":true,\"apps\":[],\"builds\":[],\"headline\":\"Sign in to asc\",\"tone\":\"warn\",\"busy\":0,\"news\":\"\"}'; exit 0; }\n  jq -nc --arg e \"${m:-asc apps list failed}\" '{apps: [], builds: [], headline: \"asc error\", tone: \"bad\", busy: 0, news: \"\", error: $e}'\n  exit 0\nfi\n# One object per app: what asc status, builds list and testflight groups list say (each may have failed).\nn=0\n: >\"$t/rows\"\ntouch \"$t/s\" \"$t/b\" \"$t/g\" \"$t/s.err\" \"$t/b.err\"\nfor id in $(jq -r '.picked[].id' \"$t/pick.json\"); do\n  case \"$id\" in \"\" | *[!0-9]*) continue ;; esac\n  n=$((n + 1))\n  q status --app \"$id\" --include appstore,submission,review,phased-release >\"$t/s\" || why >\"$t/s.err\"\n  q builds list --app \"$id\" --limit 5 --sort -uploadedDate --include buildBetaDetail,preReleaseVersion,betaGroups >\"$t/b\" || why >\"$t/b.err\"\n  q testflight groups list --app \"$id\" --limit 50 >\"$t/g\" || :\n  jq -nc --arg id \"$id\" --slurpfile pick \"$t/pick.json\" --rawfile s \"$t/s\" --rawfile b \"$t/b\" --rawfile g \"$t/g\" \\\n    --rawfile se \"$t/s.err\" --rawfile be \"$t/b.err\" \\\n    '{app: ($pick[0].picked[] | select(.id == $id)), status: ($s | fromjson? // null), builds: ($b | fromjson? // null),\n      groups: ($g | fromjson? // null), error: ([$se, $be] | map(select(. != \"\")) | first // \"\")}' >>\"$t/rows\"\n  rm -f \"$t/s\" \"$t/b\" \"$t/g\" \"$t/s.err\" \"$t/b.err\"\n  touch \"$t/s\" \"$t/b\" \"$t/g\" \"$t/s.err\" \"$t/b.err\"\ndone 2>/dev/null\ncached status.json >\"$t/before\"\njq -sc --slurpfile pick \"$t/pick.json\" --slurpfile before \"$t/before\" '\n  # ISO 8601 with any offset (App Store Connect sends -08:00) to unix seconds.\n  def ts: try (capture(\"^(?<d>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(\\\\.[0-9]+)?(?<z>Z|[+-][0-9]{2}:?[0-9]{2})?$\") as $c\n    | ($c.d + \"Z\" | fromdateiso8601) - (($c.z // \"Z\") | if . == \"Z\" then 0 else (capture(\"(?<s>[+-])(?<h>[0-9]{2}):?(?<m>[0-9]{2})\")\n      | ((.h | tonumber) * 3600 + (.m | tonumber) * 60) * (if .s == \"-\" then -1 else 1 end)) end)) catch null;\n  def rank: {bad: 4, warn: 3, accent: 2, good: 1}[.] // 0;\n  def worst: (map(rank) | max // 0) as $m | ([\"neutral\", \"good\", \"accent\", \"warn\", \"bad\"][$m]);\n  # A build: its TestFlight state as [label, tone], from processing, then external testing, then internal.\n  def build_state:\n    if .processing == \"PROCESSING\" then [\"Processing\", \"accent\"]\n    elif .processing == \"FAILED\" then [\"Processing failed\", \"bad\"]\n    elif .processing == \"INVALID\" then [\"Invalid binary\", \"bad\"]\n    elif .expired then [\"Expired\", \"neutral\"]\n    else ({MISSING_EXPORT_COMPLIANCE: [\"Needs export compliance\", \"warn\"], IN_EXPORT_COMPLIANCE_REVIEW: [\"Export compliance review\", \"accent\"],\n           PROCESSING_EXCEPTION: [\"Processing problem\", \"bad\"], WAITING_FOR_BETA_REVIEW: [\"Waiting for beta review\", \"accent\"],\n           IN_BETA_REVIEW: [\"In beta review\", \"accent\"], BETA_REJECTED: [\"Beta review rejected\", \"bad\"], BETA_APPROVED: [\"Beta approved\", \"good\"],\n           IN_BETA_TESTING: [\"External testing\", \"good\"], READY_FOR_BETA_TESTING: [\"Ready for external testing\", \"good\"]}[.ext // \"\"]\n       // {MISSING_EXPORT_COMPLIANCE: [\"Needs export compliance\", \"warn\"], IN_EXPORT_COMPLIANCE_REVIEW: [\"Export compliance review\", \"accent\"],\n           PROCESSING_EXCEPTION: [\"Processing problem\", \"bad\"], PROCESSING: [\"Processing\", \"accent\"],\n           IN_BETA_TESTING: [\"Internal testing\", \"good\"], READY_FOR_BETA_TESTING: [\"Ready to test\", \"good\"]}[.int // \"\"]\n       // [\"Uploaded\", \"neutral\"]) end;\n  def store_state:\n    {PREPARE_FOR_SUBMISSION: [\"Preparing\", \"neutral\"], READY_FOR_REVIEW: [\"Ready to submit\", \"neutral\"],\n     WAITING_FOR_REVIEW: [\"Waiting for review\", \"accent\"], IN_REVIEW: [\"In review\", \"accent\"],\n     PENDING_DEVELOPER_RELEASE: [\"Approved, ready to release\", \"good\"], PENDING_APPLE_RELEASE: [\"Approved, releases on its date\", \"good\"],\n     ACCEPTED: [\"Approved\", \"good\"], PROCESSING_FOR_DISTRIBUTION: [\"Releasing\", \"accent\"], READY_FOR_DISTRIBUTION: [\"Live\", \"good\"],\n     READY_FOR_SALE: [\"Live\", \"good\"], REJECTED: [\"Rejected\", \"bad\"], METADATA_REJECTED: [\"Metadata rejected\", \"bad\"],\n     INVALID_BINARY: [\"Invalid binary\", \"bad\"], DEVELOPER_REJECTED: [\"Pulled from review\", \"warn\"],\n     WAITING_FOR_EXPORT_COMPLIANCE: [\"Needs export compliance\", \"warn\"], REPLACED_WITH_NEW_VERSION: [\"Replaced\", \"neutral\"],\n     DEVELOPER_REMOVED_FROM_SALE: [\"Removed from sale\", \"warn\"], REMOVED_FROM_SALE: [\"Removed from sale\", \"warn\"]}[.]\n    // [(. // \"\" | ascii_downcase | gsub(\"_\"; \" \")), \"neutral\"];\n  # The menu bar words for a state, kept short (\"Build 21 processing\", \"1.2 in review\").\n  def short: {\"Processing\": \"processing\", \"Processing failed\": \"failed\", \"Invalid binary\": \"invalid\", \"Needs export compliance\": \"needs compliance\",\n    \"Processing problem\": \"has a problem\", \"Waiting for beta review\": \"waiting for beta\", \"In beta review\": \"in beta review\",\n    \"Beta review rejected\": \"beta rejected\", \"Export compliance review\": \"in compliance review\", \"Waiting for review\": \"waiting for review\",\n    \"In review\": \"in review\", \"Approved, ready to release\": \"ready to release\", \"Releasing\": \"releasing\", \"Rejected\": \"rejected\",\n    \"Metadata rejected\": \"rejected\", \"App Review needs your reply\": \"needs a reply\", \"Pulled from review\": \"pulled from review\",\n    \"Removed from sale\": \"removed from sale\"}[.] // null;\n  [.[] | . as $row\n    | [($row.groups.data // [])[] | {id, name: .attributes.name, internal: (.attributes.isInternalGroup // false)}][:20] as $groups\n    | ($row.builds.included // []) as $inc\n    | ([$inc[] | {key: \"\\(.type)/\\(.id)\", value: .attributes}] | from_entries) as $by\n    | [($row.builds.data // [])[] | . as $x\n        | ($by[\"buildBetaDetails/\\($x.relationships.buildBetaDetail.data.id // \"\")\"] // {}) as $bd\n        | ($by[\"preReleaseVersions/\\($x.relationships.preReleaseVersion.data.id // \"\")\"] // {}) as $pr\n        | {id: $x.id, app: $row.app.name, app_id: $row.app.id, version: ($pr.version // \"\"), platform: ($pr.platform // \"\"),\n           build: ($x.attributes.version // \"\"), processing: ($x.attributes.processingState // \"\"), expired: ($x.attributes.expired // false),\n           int: ($bd.internalBuildState // \"\"), ext: ($bd.externalBuildState // \"\"), uploaded: ($x.attributes.uploadedDate | ts),\n           groups: [($x.relationships.betaGroups.data // [])[] | $by[\"betaGroups/\\(.id)\"].name // empty]}\n        | (build_state) as $st\n        | . + {label: $st[0], tone: $st[1], can_submit: (.processing == \"VALID\" and (.expired | not) and .ext == \"READY_FOR_BETA_SUBMISSION\"),\n               title: \"\\(.app) \\(.version) (\\(.build))\" | gsub(\"  \"; \" \"),\n               choices: [$groups[] | {id, name}],\n               detail: ([$st[0]] + (if (.groups | length) > 0 then [.groups | join(\", \")] else [] end) | join(\" · \"))}] as $builds\n    | ($row.status.appstore // {}) as $as\n    | ($row.status.phasedRelease // {}) as $ph\n    | (if ($as.version // \"\") == \"\" then null\n       else ($as.state | store_state) as $ss\n         | (if ($row.status.review.state // \"\") == \"UNRESOLVED_ISSUES\" then [\"App Review needs your reply\", \"bad\"] else $ss end) as $ss\n         | {id: $as.versionId, version: $as.version, state: $as.state, label: $ss[0], tone: $ss[1],\n            rollout: (if ($ph.configured // false) and $ph.state == \"ACTIVE\" then \"rollout day \\($ph.currentDayNumber // 1) of 7\"\n                      elif ($ph.configured // false) and $ph.state == \"PAUSED\" then \"rollout paused\" else \"\" end)} end) as $store\n    | ($builds[0] // null) as $latest\n    | {id: $row.app.id, name: $row.app.name, bundle: $row.app.bundle, store: $store, latest: $latest,\n       error: ($row.error | sub(\"^signed_out$\"; \"asc is not signed in\") | gsub(\"\\n\"; \" \") | .[:200]),\n       can_release: (($store.state // \"\") == \"PENDING_DEVELOPER_RELEASE\"),\n       groups: $groups,\n       line: ([(if $store then \"\\($store.version) \\($store.label)\" + (if $store.rollout != \"\" then \" · \\($store.rollout)\" else \"\" end) else empty end),\n               (if $latest then \"Build \\($latest.build) \\($latest.label | ascii_downcase)\" else empty end)]\n              | if length > 0 then join(\" · \") elif $row.error != \"\" then ($row.error | sub(\"^signed_out$\"; \"asc is not signed in\") | gsub(\"\\n\"; \" \") | .[:120]) else \"No builds yet\" end),\n       tone: ([$store.tone // empty, $latest.tone // empty] + (if $row.error != \"\" then [\"warn\"] else [] end) | worst),\n       builds: $builds}\n  ] as $apps\n  | ([$apps[].builds[]] | sort_by(-(.uploaded // 0))) as $builds\n  # What to say in the menu bar: the worst state among the apps (each newest build, then App Store version: a build\n  # wins a tie, as processing is soon over), or a version that is ready to release.\n  | ([$apps[] | (.latest | select(.) | {text: \"Build \\(.build) \\(.label | short // \"\")\", tone, r: (.tone | rank)}),\n                (.store | select(.) | {text: \"\\(.version) \\(.label | short // \"\")\", tone, r: (.tone | rank)})]\n     | map(select((.r >= 2 or (.text | endswith(\" ready to release\"))) and (.text | endswith(\" \") | not)))) as $hot\n  | ($hot | sort_by(-.r) | first) as $top\n  # What changed since the last run: a state that got an outcome (good, warn or bad) or went live.\n  | ([$apps[] | . as $a | ($a.store | select(.) | {key: \"s:\\(.id)\", value: {label, tone, name: \"\\($a.name) \\(.version)\"}}),\n                ($a.builds[] | {key: \"b:\\(.id)\", value: {label, tone, name: .title}})] | from_entries) as $now\n  | ($before[0] // {}) as $was\n  | ([$now | to_entries[] | select($was[.key] != null and $was[.key].label != .value.label)\n       | select((.value.tone == \"bad\" or .value.tone == \"warn\") or (.value.tone == \"good\" and $was[.key].tone != \"good\") or .value.label == \"Live\")\n       | \"\\(.value.name): \\(.value.label)\"] | join(\"; \")) as $news\n  | {apps: [$apps[] | del(.builds)], builds: $builds,\n     headline: ($top.text // (if ($apps | length) == 0 then \"No apps\" else \"All clear\" end)),\n     tone: ($top.tone // \"neutral\"),\n     busy: ([$builds[] | select(.tone == \"accent\")] | length),\n     more: ([(if ($pick[0].unmatched // []) | length > 0 then \"No app matches \\($pick[0].unmatched | join(\", \")). Check Apps in Settings.\" else empty end),\n             (if ($pick[0].matched // 0) > ($apps | length) then \"Showing \\($apps | length) of \\($pick[0].matched) apps\"\n                + (if $pick[0].filtered then \".\" else \". Pick yours in Settings.\" end) else empty end)] | join(\" \")),\n     news: $news,\n     # Kept for next time; when it grows past 600 entries (old builds), only what is on screen now is kept.\n     snapshot: (($was + $now) | if (keys | length) > 600 then $now else . end)}\n' \"$t/rows\" >\"$t/out\" || { jq -nc '{apps: [], builds: [], headline: \"asc error\", tone: \"bad\", busy: 0, news: \"\", error: \"Couldn'\"'\"'t read what asc said\"}'; exit 0; }\n# Remember this look (only the states), then print everything but that.\njq -c '.snapshot' \"$t/out\" 2>/dev/null | keep status.json\njq -c 'del(.snapshot)' \"$t/out\"\n",
+    "inbox.sh": "#!/bin/sh\n# The asc command (App Store Connect CLI, asccli.sh): on the PATH, from Homebrew, or from its install script.\nexport DO_NOT_TRACK=1\nasc=$(command -v asc 2>/dev/null)\nfor c in /opt/homebrew/bin/asc /usr/local/bin/asc \"$HOME/.local/bin/asc\"; do\n  [ -n \"$asc\" ] && break\n  [ -x \"$c\" ] && asc=$c\ndone\nt=$(mktemp -d \"${TMPDIR:-/tmp}/asc.XXXXXX\") || exit 1\ntrap 'rm -rf \"$t\"' EXIT\n# A failed command's message: asc's JSON error on stderr's last line (--error-format json), else its first line.\n# \"signed_out\" when asc has no key to sign in with.\nwhy() {\n  m=$(tail -n 1 \"$t/err\" 2>/dev/null | jq -Rr 'fromjson? | .error | objects | if .type == \"authentication_required\" then \"signed_out\" else (.message // empty) end' 2>/dev/null)\n  [ -n \"$m\" ] || m=$(grep -m 1 . \"$t/err\" 2>/dev/null | sed -E 's/^Error: //')\n  printf '%s' \"$m\"\n}\n# Read-only: asc refuses anything that would change App Store Connect.\nq() { \"$asc\" --error-format json --read-only \"$@\" --output json 2>\"$t/err\"; }\n# The apps to show, in $t/pick.json as {total, matched, unmatched, picked: [{id, name, bundle}]}: the Apps setting's\n# names, bundle IDs or Apple IDs ($1, comma-separated), else all of them; at most 8.\npick_apps() {\n  q apps list --limit 200 --sort name >\"$t/apps.json\" || return 1\n  jq -c --arg want \"$1\" '\n    [(.data // [])[] | {id, name: (.attributes.name // .id), bundle: (.attributes.bundleId // \"\")}] as $all\n    | [$want | split(\",\")[] | gsub(\"^\\\\s+|\\\\s+$\"; \"\") | ascii_downcase | select(. != \"\")] as $w\n    | def hit($a): . == ($a.name | ascii_downcase) or . == ($a.bundle | ascii_downcase) or . == $a.id;\n    (if ($w | length) == 0 then $all else [$all[] | . as $a | select($w | any(hit($a)))] end) as $p\n    | {total: ($all | length), filtered: (($w | length) > 0), matched: ($p | length),\n       unmatched: [$w[] | . as $n | select([$all[] | . as $a | $n | hit($a)] | any | not)], picked: $p[:8]}' \"$t/apps.json\" >\"$t/pick.json\"\n}\n# A cache file from an earlier run, or null when there's none or it doesn't read as JSON (then it starts afresh).\ncached() {\n  if [ -s \"$cache/$1\" ] && jq -e 'type == \"object\"' \"$cache/$1\" >/dev/null 2>&1; then cat \"$cache/$1\"; else echo null; fi\n}\n# Replace a cache file in one go, so a run that overlaps another never reads half of it.\nkeep() {\n  k=$(mktemp \"$cache/.$1.XXXXXX\" 2>/dev/null) || return 0\n  if cat >\"$k\" && [ -s \"$k\" ]; then mv -f \"$k\" \"$cache/$1\"; else rm -f \"$k\"; fi\n}\n# Where the card remembers what it saw last time, to tell you what changed (never your keys or anything secret).\ncache=\"$HOME/Library/Caches/TailApps App Store Connect\"\n[ -d \"$HOME/Library/Caches\" ] || cache=\"${XDG_CACHE_HOME:-$HOME/.cache}/tailapps-app-store-connect\"\nmkdir -p \"$cache\" 2>/dev/null\n# What people said, read-only: the newest App Store reviews, and TestFlight feedback and crashes, of your apps.\n# $1: the Apps setting (empty: all your apps, up to 8).\n# Prints {kind: \"inbox\", reviews, feedback, unreplied, fresh, news, error}. \"news\" names what's new since the last look\n# (a review, feedback or a crash), else \"\": an app seen for the first time, or one asc couldn't read, gives none.\n# \"error\" says which apps asc couldn't read, else \"\".\n[ -n \"$asc\" ] || { echo '{\"kind\":\"inbox\",\"reviews\":[],\"feedback\":[],\"unreplied\":0,\"fresh\":0,\"news\":\"\"}'; exit 0; }\nif ! pick_apps \"$1\"; then\n  m=$(why)\n  [ \"$m\" = signed_out ] && m=\"asc is not signed in\"\n  jq -nc --arg e \"${m:-asc apps list failed}\" '{kind: \"inbox\", reviews: [], feedback: [], unreplied: 0, fresh: 0, news: \"\", error: $e}'\n  exit 0\nfi\n# Each read that fails leaves its reason in $t/e (the first one wins).\n: >\"$t/rows\"\nfor id in $(jq -r '.picked[].id' \"$t/pick.json\"); do\n  case \"$id\" in \"\" | *[!0-9]*) continue ;; esac\n  : >\"$t/e\"\n  q reviews list --app \"$id\" --sort -createdDate --limit 5 --include response >\"$t/r\" || { [ -s \"$t/e\" ] || why >\"$t/e\"; : >\"$t/r\"; }\n  q testflight feedback list --app \"$id\" --sort -createdDate --limit 5 --include build >\"$t/f\" || { [ -s \"$t/e\" ] || why >\"$t/e\"; : >\"$t/f\"; }\n  q testflight crashes list --app \"$id\" --sort -createdDate --limit 5 --include build >\"$t/c\" || { [ -s \"$t/e\" ] || why >\"$t/e\"; : >\"$t/c\"; }\n  [ -s \"$t/e\" ] || { [ -s \"$t/r\" ] && [ -s \"$t/f\" ] && [ -s \"$t/c\" ]; } || printf 'asc said nothing' >\"$t/e\"\n  jq -nc --arg id \"$id\" --slurpfile pick \"$t/pick.json\" --rawfile r \"$t/r\" --rawfile f \"$t/f\" --rawfile c \"$t/c\" --rawfile e \"$t/e\" \\\n    '{app: ($pick[0].picked[] | select(.id == $id)), reviews: ($r | fromjson? // null), feedback: ($f | fromjson? // null),\n      crashes: ($c | fromjson? // null), error: ($e | sub(\"^signed_out$\"; \"asc is not signed in\") | gsub(\"\\n\"; \" \") | .[:160])}' >>\"$t/rows\"\ndone 2>/dev/null\ncached inbox.json >\"$t/before\"\njq -sc --slurpfile before \"$t/before\" '\n  def ts: try (capture(\"^(?<d>[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2})(\\\\.[0-9]+)?(?<z>Z|[+-][0-9]{2}:?[0-9]{2})?$\") as $c\n    | ($c.d + \"Z\" | fromdateiso8601) - (($c.z // \"Z\") | if . == \"Z\" then 0 else (capture(\"(?<s>[+-])(?<h>[0-9]{2}):?(?<m>[0-9]{2})\")\n      | ((.h | tonumber) * 3600 + (.m | tonumber) * 60) * (if .s == \"-\" then -1 else 1 end)) end)) catch null;\n  def clip($n): if length > $n then .[:$n - 1] + \"…\" else . end;\n  # The build number of a feedback or crash, from the included builds.\n  def build_of($inc): ($inc | map(select(.type == \"builds\")) | map({key: .id, value: .attributes.version}) | from_entries) as $v\n    | $v[.relationships.build.data.id // \"\"] // \"\";\n  [.[] | . as $row\n    | ($row.reviews.data // [])[] | .attributes as $a\n    | {id, app: $row.app.name, app_id: $row.app.id, rating: ($a.rating // 0),\n       stars: (\"★★★★★\"[:($a.rating // 0)] + \"☆☆☆☆☆\"[:(5 - ($a.rating // 0))]),\n       title: ($a.title // \"\" | clip(80)), body: ($a.body // \"\" | clip(400)), who: ($a.reviewerNickname // \"\"),\n       territory: ($a.territory // \"\"), at: ($a.createdDate | ts),\n       replied: ((.relationships.response.data // null) != null),\n       tone: (if ($a.rating // 0) <= 2 then \"bad\" elif $a.rating == 3 then \"warn\" else \"good\" end)}\n  ] as $reviews\n  | [.[] | . as $row\n     | (($row.feedback.data // []) | map(. + {kind: \"feedback\"})) + (($row.crashes.data // []) | map(. + {kind: \"crash\"}))\n     | .[] | .attributes as $a | .kind as $k\n     | {id, kind: $k, app: $row.app.name, app_id: $row.app.id,\n        build: (if $k == \"crash\" then build_of($row.crashes.included // []) else build_of($row.feedback.included // []) end),\n        text: (($a.comment // \"\") | if . == \"\" then (if $k == \"crash\" then \"Crashed\" else \"Feedback\" end) else clip(300) end),\n        device: ($a.deviceModel // \"\"), os: ($a.osVersion // \"\"), at: ($a.createdDate | ts)}\n     | . + {title: ((if $k == \"crash\" then \"Crash\" else \"Feedback\" end) + \" · \\(.app)\" + (if .build != \"\" then \" (\\(.build))\" else \"\" end)),\n            detail: ([.device, (if .os != \"\" then \"OS \\(.os)\" else empty end)] | map(select(. != \"\")) | join(\" · \"))}\n  ] as $feedback\n  # What was seen before, per app: {app_id: [ids]}. Only apps read fine this time and seen before can have news.\n  | ($before[0] // {}) as $was\n  | (reduce .[] as $row ({}; .[$row.app.id] = ($row.error == \"\"))) as $fine\n  | (reduce .[] as $row ({}; .[$row.app.id] = ([($row.reviews.data // [])[].id, ($row.feedback.data // [])[].id, ($row.crashes.data // [])[].id]\n       as $ids | $ids + (($was[$row.app.id] // []) - $ids) | .[:200]))) as $seen\n  | def fresh: . as $x | $fine[$x.app_id] and ($was[$x.app_id] != null) and ($was[$x.app_id] | index([$x.id]) | not);\n    ([($reviews[] | select(fresh) | \"\\(.stars) \\(.app): \\(.title)\"),\n      ($feedback[] | select(fresh) | if .kind == \"crash\" then \"New crash in \\(.app)\" + (if .build != \"\" then \" (\\(.build))\" else \"\" end)\n                                     else \"Feedback on \\(.app): \\(.text | clip(80))\" end)]) as $new\n  | {kind: \"inbox\",\n     reviews: ($reviews | sort_by(-(.at // 0)) | .[:20]),\n     feedback: ($feedback | sort_by(-(.at // 0)) | .[:20]),\n     unreplied: ([$reviews[] | select(.replied | not)] | length),\n     fresh: ([$feedback[] | select((.at // 0) > (now - 86400))] | length),\n     news: (if ($new | length) > 3 then ($new[:3] | join(\"; \")) + \" and \\(($new | length) - 3) more\" else $new | join(\"; \") end),\n     error: ([.[] | select(.error != \"\") | \"\\(.app.name): \\(.error)\"] | join(\"; \")),\n     # Only apps read in full update what was seen; one asc could not read keeps its earlier list.\n     seen: ($was + ($seen | with_entries(select($fine[.key]))))}\n' \"$t/rows\" >\"$t/out\" || { jq -nc '{kind: \"inbox\", reviews: [], feedback: [], unreplied: 0, fresh: 0, news: \"\", error: \"Couldn'\"'\"'t read what asc said\"}'; exit 0; }\njq -c '.seen' \"$t/out\" 2>/dev/null | keep inbox.json\njq -c 'del(.seen)' \"$t/out\"\n",
+    "act.sh": "#!/bin/sh\n# The asc command (App Store Connect CLI, asccli.sh): on the PATH, from Homebrew, or from its install script.\nexport DO_NOT_TRACK=1\nasc=$(command -v asc 2>/dev/null)\nfor c in /opt/homebrew/bin/asc /usr/local/bin/asc \"$HOME/.local/bin/asc\"; do\n  [ -n \"$asc\" ] && break\n  [ -x \"$c\" ] && asc=$c\ndone\nt=$(mktemp -d \"${TMPDIR:-/tmp}/asc.XXXXXX\") || exit 1\ntrap 'rm -rf \"$t\"' EXIT\n# A failed command's message: asc's JSON error on stderr's last line (--error-format json), else its first line.\n# \"signed_out\" when asc has no key to sign in with.\nwhy() {\n  m=$(tail -n 1 \"$t/err\" 2>/dev/null | jq -Rr 'fromjson? | .error | objects | if .type == \"authentication_required\" then \"signed_out\" else (.message // empty) end' 2>/dev/null)\n  [ -n \"$m\" ] || m=$(grep -m 1 . \"$t/err\" 2>/dev/null | sed -E 's/^Error: //')\n  printf '%s' \"$m\"\n}\n# Read-only: asc refuses anything that would change App Store Connect.\nq() { \"$asc\" --error-format json --read-only \"$@\" --output json 2>\"$t/err\"; }\n# The apps to show, in $t/pick.json as {total, matched, unmatched, picked: [{id, name, bundle}]}: the Apps setting's\n# names, bundle IDs or Apple IDs ($1, comma-separated), else all of them; at most 8.\npick_apps() {\n  q apps list --limit 200 --sort name >\"$t/apps.json\" || return 1\n  jq -c --arg want \"$1\" '\n    [(.data // [])[] | {id, name: (.attributes.name // .id), bundle: (.attributes.bundleId // \"\")}] as $all\n    | [$want | split(\",\")[] | gsub(\"^\\\\s+|\\\\s+$\"; \"\") | ascii_downcase | select(. != \"\")] as $w\n    | def hit($a): . == ($a.name | ascii_downcase) or . == ($a.bundle | ascii_downcase) or . == $a.id;\n    (if ($w | length) == 0 then $all else [$all[] | . as $a | select($w | any(hit($a)))] end) as $p\n    | {total: ($all | length), filtered: (($w | length) > 0), matched: ($p | length),\n       unmatched: [$w[] | . as $n | select([$all[] | . as $a | $n | hit($a)] | any | not)], picked: $p[:8]}' \"$t/apps.json\" >\"$t/pick.json\"\n}\n# A cache file from an earlier run, or null when there's none or it doesn't read as JSON (then it starts afresh).\ncached() {\n  if [ -s \"$cache/$1\" ] && jq -e 'type == \"object\"' \"$cache/$1\" >/dev/null 2>&1; then cat \"$cache/$1\"; else echo null; fi\n}\n# Replace a cache file in one go, so a run that overlaps another never reads half of it.\nkeep() {\n  k=$(mktemp \"$cache/.$1.XXXXXX\" 2>/dev/null) || return 0\n  if cat >\"$k\" && [ -s \"$k\" ]; then mv -f \"$k\" \"$cache/$1\"; else rm -f \"$k\"; fi\n}\n# Where the card remembers what it saw last time, to tell you what changed (never your keys or anything secret).\ncache=\"$HOME/Library/Caches/TailApps App Store Connect\"\n[ -d \"$HOME/Library/Caches\" ] || cache=\"${XDG_CACHE_HOME:-$HOME/.cache}/tailapps-app-store-connect\"\nmkdir -p \"$cache\" 2>/dev/null\n# Does one thing in App Store Connect with asc, after you clicked it in the card (or asked from your iPhone).\n# Always prints {\"ok\", \"message\"} (and \"copy\": text for the clipboard) and exits 0, so the card can say what happened.\n#   submit BUILD_ID LABEL                      send a build to TestFlight's beta review (for external testers)\n#   group BUILD_ID GROUP_ID LABEL GROUP_NAME   give a build to a TestFlight group\n#   expire BUILD_ID LABEL                      expire a build in TestFlight (testers can't install it any more)\n#   release VERSION_ID LABEL                   release an approved App Store version now\n#   next APP_ID NAME                           the next free build number, to copy\n#   reply REVIEW_ID TEXT                       answer an App Store review (shows once Apple publishes it)\n#   crashlog SUBMISSION_ID                     a TestFlight crash's log, to copy\nfail() { jq -nc --arg m \"$1\" '{ok: false, message: $m}'; exit 0; }\nok() { jq -nc --arg m \"$1\" '{ok: true, message: $m}'; exit 0; }\n[ -n \"$asc\" ] || fail \"asc isn't installed on this Mac\"\nwhat=$1\nid=$2\ncase \"$id\" in \"\" | -*) fail \"Nothing picked\" ;; esac\n# These change App Store Connect, so no --read-only here.\nx() { \"$asc\" --error-format json \"$@\" --output json 2>\"$t/err\"; }\ncase \"$what\" in\n  submit) x testflight review submit --build-id \"$id\" --confirm >/dev/null && ok \"Sent $3 to beta review\" ;;\n  group)\n    case \"$3\" in \"\" | -*) fail \"Pick a group\" ;; esac\n    x builds add-groups --build-id \"$id\" --group \"$3\" >/dev/null && ok \"Added $4 to $5\" ;;\n  expire) x builds expire --build-id \"$id\" --confirm >/dev/null && ok \"Expired $3\" ;;\n  release) x versions release --version-id \"$id\" --confirm >/dev/null && ok \"Released $3 on the App Store\" ;;\n  next)\n    if x builds next-build-number --app \"$id\" >\"$t/out\"; then\n      n=$(jq -r '.nextBuildNumber // empty' \"$t/out\" 2>/dev/null)\n      [ -n \"$n\" ] && { jq -nc --arg n \"$n\" --arg a \"$3\" '{ok: true, message: \"Next build number for \\($a): \\($n) (copied)\", copy: $n}'; exit 0; }\n      fail \"asc didn't say a build number\"\n    fi ;;\n  reply)\n    [ -n \"$3\" ] || fail \"Type a reply first\"\n    x reviews respond --review-id \"$id\" \"--response=$3\" >/dev/null && ok \"Replied. It shows on the App Store once Apple publishes it\" ;;\n  crashlog)\n    if x testflight crashes log --submission-id \"$id\" >\"$t/out\"; then\n      # Up to 200 KB: enough for the stack traces, small enough to paste into a chat.\n      jq -j '.data.attributes.logText // empty' \"$t/out\" 2>/dev/null | head -c 200000 >\"$t/log\"\n      jq -nc --rawfile l \"$t/log\" '($l | sub(\"\\\\s+$\"; \"\")) as $l\n        | if $l == \"\" then {ok: false, message: \"App Store Connect has no log for this crash yet\"}\n          else {ok: true, message: \"Copied the crash log (\\($l | split(\"\\n\") | length) lines)\", copy: $l} end'\n      exit 0\n    fi ;;\n  *) fail \"Unknown: $what\" ;;\nesac\nm=$(why)\n[ \"$m\" = signed_out ] && m=\"asc is not signed in\"\nfail \"${m:-asc $what failed}\"\n"
+  },
+  "state": {
+    "asc": {
+      "type": "object",
+      "default": {
+        "apps": [],
+        "builds": [],
+        "headline": "",
+        "tone": "neutral",
+        "busy": 0,
+        "news": ""
+      }
+    },
+    "fb": {
+      "type": "object",
+      "default": {
+        "kind": "inbox",
+        "reviews": [],
+        "feedback": [],
+        "unreplied": 0,
+        "fresh": 0,
+        "news": ""
+      }
+    },
+    "last": {
+      "type": "object",
+      "default": {}
+    },
+    "mac": {
+      "type": "text",
+      "default": ""
+    },
+    "ask_do": {
+      "type": "text",
+      "default": ""
+    },
+    "pending_at": {
+      "type": "number",
+      "default": 0
+    },
+    "sub_b": {
+      "type": "any",
+      "default": ""
+    },
+    "rel_a": {
+      "type": "any",
+      "default": ""
+    },
+    "grp_b": {
+      "type": "any",
+      "default": ""
+    },
+    "grp_g": {
+      "type": "any",
+      "default": ""
+    },
+    "exp_b": {
+      "type": "any",
+      "default": ""
+    },
+    "nxt_a": {
+      "type": "any",
+      "default": ""
+    },
+    "p_b": {
+      "type": "any",
+      "default": ""
+    },
+    "p_a": {
+      "type": "any",
+      "default": ""
+    },
+    "p_g": {
+      "type": "any",
+      "default": ""
+    },
+    "pg_b": {
+      "type": "any",
+      "default": ""
+    },
+    "pg_g": {
+      "type": "any",
+      "default": ""
+    }
+  },
+  "sources": {
+    "asc": {
+      "script": "status.sh",
+      "args": [
+        "$settings.apps"
+      ],
+      "every": 300,
+      "timeout": 170,
+      "platforms": [
+        "macos"
+      ],
+      "on_change": "changed"
+    },
+    "fb": {
+      "script": "inbox.sh",
+      "args": [
+        "$settings.apps"
+      ],
+      "every": 900,
+      "timeout": 170,
+      "platforms": [
+        "macos"
+      ],
+      "on_change": "fb_changed"
+    },
+    "shared": {
+      "inbox": "shared",
+      "on_receive": "heard",
+      "platforms": [
+        "ios"
+      ]
+    },
+    "shared-fb": {
+      "inbox": "shared-fb",
+      "on_receive": "heard_fb",
+      "platforms": [
+        "ios"
+      ]
+    },
+    "asks": {
+      "inbox": "ask",
+      "on_receive": "asked",
+      "platforms": [
+        "macos"
+      ]
+    },
+    "results": {
+      "inbox": "done",
+      "on_receive": "finished",
+      "platforms": [
+        "ios"
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "column": [
+              {
+                "text": "asc isn't on this Mac. It's the App Store Connect command line: install it, then sign in with asc auth login.",
+                "emphasis": "subtle"
+              },
+              {
+                "button": "Get asc",
+                "icon": "arrow.down.circle",
+                "on": "get_asc",
+                "style": "secondary"
+              }
+            ],
+            "gap": "s",
+            "when": "$asc.missing"
+          },
+          {
+            "column": [
+              {
+                "text": "asc isn't signed in yet. Make an App Store Connect API key, then in Terminal run asc auth login with it.",
+                "emphasis": "subtle"
+              },
+              {
+                "button": "Make an API key",
+                "icon": "key",
+                "on": "get_key",
+                "style": "secondary"
+              }
+            ],
+            "gap": "s",
+            "when": "$asc.signed_out"
+          },
+          {
+            "text": "$asc.error",
+            "tone": "bad",
+            "size": "s",
+            "when": "$asc.error"
+          },
+          {
+            "tabs": [
+              {
+                "label": "Apps",
+                "icon": "app.badge",
+                "children": [
+                  {
+                    "list": "$asc.apps",
+                    "empty": "No apps in App Store Connect yet",
+                    "item": {
+                      "cell": "$item.name",
+                      "subtitle": "$item.line",
+                      "status": "$item.tone",
+                      "trailing": {
+                        "row": [
+                          {
+                            "button": "Release",
+                            "icon": "paperplane.fill",
+                            "size": "s",
+                            "when": "$item.can_release",
+                            "confirm": "Release {$item.name} {$item.store.version} on the App Store now?",
+                            "on": "release",
+                            "args": {
+                              "app": "$item.id"
+                            },
+                            "disabled": "$running.release"
+                          },
+                          {
+                            "button": "Submit for beta review",
+                            "icon": "checkmark.seal",
+                            "icon_only": true,
+                            "size": "s",
+                            "when": "$item.latest.can_submit",
+                            "confirm": "Send build {$item.latest.build} of {$item.name} to beta review? External testers get it once Apple approves it.",
+                            "on": "submit",
+                            "args": {
+                              "build": "$item.latest.id"
+                            },
+                            "disabled": "$running.submit"
+                          },
+                          {
+                            "menu": "More for {$item.name}",
+                            "icon": "ellipsis",
+                            "icon_only": true,
+                            "items": [
+                              {
+                                "label": "Add newest build to a group…",
+                                "on": "add_group",
+                                "args": {
+                                  "build": "$item.latest.id"
+                                }
+                              },
+                              {
+                                "label": "Copy next build number",
+                                "on": "next_build",
+                                "args": {
+                                  "app": "$item.id"
+                                }
+                              },
+                              {
+                                "label": "Open in App Store Connect",
+                                "on": "open_app",
+                                "args": {
+                                  "app": "$item.id"
+                                }
+                              },
+                              {
+                                "label": "Open TestFlight",
+                                "on": "open_testflight",
+                                "args": {
+                                  "app": "$item.id"
+                                }
+                              }
+                            ]
+                          }
+                        ],
+                        "gap": "xs"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "label": "Builds",
+                "icon": "hammer",
+                "count": "$asc.busy",
+                "children": [
+                  {
+                    "list": "$asc.builds",
+                    "limit": 15,
+                    "empty": "No builds yet",
+                    "item": {
+                      "cell": "$item.title",
+                      "subtitle": "{$item.detail} · {$item.uploaded | ago}",
+                      "status": "$item.tone",
+                      "trailing": {
+                        "row": [
+                          {
+                            "button": "Submit for beta review",
+                            "icon": "checkmark.seal",
+                            "icon_only": true,
+                            "size": "s",
+                            "when": "$item.can_submit",
+                            "confirm": "Send {$item.title} to beta review? External testers get it once Apple approves it.",
+                            "on": "submit",
+                            "args": {
+                              "build": "$item.id"
+                            },
+                            "disabled": "$running.submit"
+                          },
+                          {
+                            "menu": "More for build {$item.build}",
+                            "icon": "ellipsis",
+                            "icon_only": true,
+                            "items": [
+                              {
+                                "label": "Add to a group…",
+                                "on": "add_group",
+                                "args": {
+                                  "build": "$item.id"
+                                }
+                              },
+                              {
+                                "label": "Copy build number",
+                                "on": "copy_text",
+                                "args": {
+                                  "text": "$item.build"
+                                }
+                              },
+                              {
+                                "label": "Open TestFlight",
+                                "on": "open_testflight",
+                                "args": {
+                                  "app": "$item.app_id"
+                                }
+                              },
+                              {
+                                "label": "Expire build",
+                                "on": "expire",
+                                "args": {
+                                  "build": "$item.id"
+                                },
+                                "style": "destructive",
+                                "confirm": "Expire {$item.title}? Testers can't install it any more, and this can't be undone."
+                              }
+                            ]
+                          }
+                        ],
+                        "gap": "xs"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "label": "Feedback",
+                "icon": "text.bubble",
+                "count": "$fb.fresh",
+                "children": [
+                  {
+                    "list": "$fb.feedback",
+                    "limit": 20,
+                    "empty": "No TestFlight feedback or crashes yet",
+                    "item": {
+                      "cell": "$item.text",
+                      "subtitle": "{$item.title} · {$item.detail} · {$item.at | ago}",
+                      "status": "$item.kind | map:{crash:'bad', else:'accent'}",
+                      "trailing": {
+                        "row": [
+                          {
+                            "menu": "More for this crash",
+                            "icon": "ellipsis",
+                            "icon_only": true,
+                            "when": "$item.kind | map:{crash:true, else:false}",
+                            "items": [
+                              {
+                                "label": "Copy crash log",
+                                "on": "crash_log",
+                                "args": {
+                                  "id": "$item.id"
+                                }
+                              },
+                              {
+                                "label": "Open TestFlight",
+                                "on": "open_testflight",
+                                "args": {
+                                  "app": "$item.app_id"
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "menu": "More for this feedback",
+                            "icon": "ellipsis",
+                            "icon_only": true,
+                            "when": "$item.kind | map:{crash:false, else:true}",
+                            "items": [
+                              {
+                                "label": "Copy feedback",
+                                "on": "copy_text",
+                                "args": {
+                                  "text": "$item.text"
+                                }
+                              },
+                              {
+                                "label": "Open TestFlight",
+                                "on": "open_testflight",
+                                "args": {
+                                  "app": "$item.app_id"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "label": "Reviews",
+                "icon": "star.bubble",
+                "count": "$fb.unreplied",
+                "children": [
+                  {
+                    "list": "$fb.reviews",
+                    "limit": 20,
+                    "empty": "No App Store reviews yet",
+                    "item": {
+                      "column": [
+                        {
+                          "cell": "{$item.stars} {$item.title}",
+                          "subtitle": "{$item.app} · {$item.who} · {$item.territory} · {$item.at | ago}",
+                          "status": "$item.tone",
+                          "trailing": {
+                            "menu": "More for this review",
+                            "icon": "ellipsis",
+                            "icon_only": true,
+                            "items": [
+                              {
+                                "label": "Reply…",
+                                "on": "reply",
+                                "args": {
+                                  "id": "$item.id",
+                                  "title": "$item.title"
+                                }
+                              },
+                              {
+                                "label": "Copy review",
+                                "on": "copy_text",
+                                "args": {
+                                  "text": "{$item.title}: {$item.body}"
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "text": "$item.body",
+                          "size": "s",
+                          "emphasis": "subtle",
+                          "lines": 3
+                        },
+                        {
+                          "text": "Replied",
+                          "size": "xs",
+                          "emphasis": "subtle",
+                          "when": "$item.replied"
+                        }
+                      ],
+                      "gap": "xs"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "text": "$last.message",
+            "size": "s",
+            "tone": "$last.ok | map:{true:'neutral', else:'bad'}",
+            "when": "$last.message"
+          },
+          {
+            "text": "$asc.more",
+            "size": "xs",
+            "emphasis": "subtle",
+            "when": "$asc.more"
+          },
+          {
+            "row": [
+              {
+                "text": "{$asc.headline} · updated {$meta.asc.updated | ago}",
+                "size": "xs",
+                "emphasis": "subtle",
+                "grow": true,
+                "when": "$meta.asc.updated"
+              },
+              {
+                "button": "Refresh",
+                "icon": "arrow.clockwise",
+                "icon_only": true,
+                "size": "s",
+                "on": "refresh_all",
+                "disabled": "$running.refresh_all"
+              }
+            ],
+            "align": "center",
+            "gap": "s"
+          }
+        ],
+        "gap": "s"
+      }
+    },
+    {
+      "id": "phone",
+      "layout": {
+        "column": [
+          {
+            "text": "asc isn't on your Mac. Install it there and sign in, and this card finds it.",
+            "emphasis": "subtle",
+            "when": "$asc.missing"
+          },
+          {
+            "text": "asc isn't signed in on your Mac yet. Run asc auth login there.",
+            "emphasis": "subtle",
+            "when": "$asc.signed_out"
+          },
+          {
+            "text": "$asc.error",
+            "tone": "bad",
+            "size": "s",
+            "when": "$asc.error"
+          },
+          {
+            "tabs": [
+              {
+                "label": "Apps",
+                "icon": "app.badge",
+                "children": [
+                  {
+                    "list": "$asc.apps",
+                    "empty": "Nothing from your Mac yet. In the App Store Connect card in TailApps on your Mac, turn on Show on my iPhone, and Sync to My Devices on both.",
+                    "item": {
+                      "cell": "$item.name",
+                      "subtitle": "$item.line",
+                      "status": "$item.tone",
+                      "trailing": {
+                        "row": [
+                          {
+                            "button": "Release",
+                            "icon": "paperplane.fill",
+                            "size": "s",
+                            "when": "$item.can_release",
+                            "confirm": "Release {$item.name} {$item.store.version} on the App Store now?",
+                            "on": "ask_release",
+                            "args": {
+                              "app": "$item.id"
+                            },
+                            "disabled": "$pending_at | times:-1 | add:$now | tone:{good:'<=100', else:'bad'} | map:{good:true, else:false}"
+                          },
+                          {
+                            "button": "Submit for beta review",
+                            "icon": "checkmark.seal",
+                            "icon_only": true,
+                            "size": "s",
+                            "when": "$item.latest.can_submit",
+                            "confirm": "Send build {$item.latest.build} of {$item.name} to beta review? External testers get it once Apple approves it.",
+                            "on": "ask_submit",
+                            "args": {
+                              "build": "$item.latest.id"
+                            },
+                            "disabled": "$pending_at | times:-1 | add:$now | tone:{good:'<=100', else:'bad'} | map:{good:true, else:false}"
+                          },
+                          {
+                            "menu": "More for {$item.name}",
+                            "icon": "ellipsis",
+                            "icon_only": true,
+                            "items": [
+                              {
+                                "label": "Add newest build to a group…",
+                                "on": "ask_group",
+                                "args": {
+                                  "build": "$item.latest.id"
+                                },
+                                "when": "$item.latest.id"
+                              },
+                              {
+                                "label": "Open in App Store Connect",
+                                "on": "open_app",
+                                "args": {
+                                  "app": "$item.id"
+                                }
+                              }
+                            ]
+                          }
+                        ],
+                        "gap": "xs"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "label": "Builds",
+                "icon": "hammer",
+                "count": "$asc.busy",
+                "children": [
+                  {
+                    "list": "$asc.builds",
+                    "limit": 15,
+                    "empty": "No builds yet",
+                    "item": {
+                      "cell": "$item.title",
+                      "subtitle": "{$item.detail} · {$item.uploaded | ago}",
+                      "status": "$item.tone",
+                      "trailing": {
+                        "row": [
+                          {
+                            "button": "Submit for beta review",
+                            "icon": "checkmark.seal",
+                            "icon_only": true,
+                            "size": "s",
+                            "when": "$item.can_submit",
+                            "confirm": "Send {$item.title} to beta review? External testers get it once Apple approves it.",
+                            "on": "ask_submit",
+                            "args": {
+                              "build": "$item.id"
+                            },
+                            "disabled": "$pending_at | times:-1 | add:$now | tone:{good:'<=100', else:'bad'} | map:{good:true, else:false}"
+                          },
+                          {
+                            "menu": "More for build {$item.build}",
+                            "icon": "ellipsis",
+                            "icon_only": true,
+                            "items": [
+                              {
+                                "label": "Add to a group…",
+                                "on": "ask_group",
+                                "args": {
+                                  "build": "$item.id"
+                                }
+                              },
+                              {
+                                "label": "Open TestFlight",
+                                "on": "open_testflight",
+                                "args": {
+                                  "app": "$item.app_id"
+                                }
+                              }
+                            ]
+                          }
+                        ],
+                        "gap": "xs"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "label": "Feedback",
+                "icon": "text.bubble",
+                "count": "$fb.fresh",
+                "children": [
+                  {
+                    "list": "$fb.feedback",
+                    "limit": 20,
+                    "empty": "No TestFlight feedback or crashes yet",
+                    "item": {
+                      "cell": "$item.text",
+                      "subtitle": "{$item.title} · {$item.detail} · {$item.at | ago}",
+                      "status": "$item.kind | map:{crash:'bad', else:'accent'}"
+                    }
+                  }
+                ]
+              },
+              {
+                "label": "Reviews",
+                "icon": "star.bubble",
+                "count": "$fb.unreplied",
+                "children": [
+                  {
+                    "list": "$fb.reviews",
+                    "limit": 20,
+                    "empty": "No App Store reviews yet",
+                    "item": {
+                      "column": [
+                        {
+                          "cell": "{$item.stars} {$item.title}",
+                          "subtitle": "{$item.app} · {$item.who} · {$item.territory} · {$item.at | ago}",
+                          "status": "$item.tone"
+                        },
+                        {
+                          "text": "$item.body",
+                          "size": "s",
+                          "emphasis": "subtle",
+                          "lines": 3
+                        },
+                        {
+                          "text": "Replied",
+                          "size": "xs",
+                          "emphasis": "subtle",
+                          "when": "$item.replied"
+                        }
+                      ],
+                      "gap": "xs"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "text": "$last.message",
+            "size": "s",
+            "tone": "$last.ok | map:{true:'neutral', else:'bad'}",
+            "when": "$last.message"
+          },
+          {
+            "row": [
+              {
+                "text": "Runs on your Mac: keep it awake with TailApps open.",
+                "size": "xs",
+                "emphasis": "subtle",
+                "grow": true
+              },
+              {
+                "button": "Ask my Mac",
+                "icon": "arrow.clockwise",
+                "icon_only": true,
+                "size": "s",
+                "on": "ask_list",
+                "disabled": "$pending_at | times:-1 | add:$now | tone:{good:'<=100', else:'bad'} | map:{good:true, else:false}"
+              }
+            ],
+            "align": "center",
+            "gap": "s"
+          }
+        ],
+        "gap": "s"
+      }
+    }
+  ],
+  "actions": {
+    "submit": {
+      "args": {
+        "build": "text"
+      },
+      "timeout": 100,
+      "steps": [
+        {
+          "set": {
+            "sub_b": "$asc.builds | where:'id':$args.build | pick:0 | default:''"
+          }
+        },
+        {
+          "if": "$sub_b.can_submit",
+          "then": [
+            {
+              "script": "act.sh",
+              "args": [
+                "submit",
+                "$sub_b.id",
+                "$sub_b.title"
+              ],
+              "timeout": 90,
+              "as": "r"
+            },
+            {
+              "set": {
+                "last": "$r"
+              }
+            },
+            {
+              "refresh": "asc"
+            }
+          ],
+          "else": [
+            {
+              "set": {
+                "last": {
+                  "ok": false,
+                  "message": "That build can't go to beta review any more. Refresh and try again."
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "release": {
+      "args": {
+        "app": "text"
+      },
+      "timeout": 100,
+      "steps": [
+        {
+          "set": {
+            "rel_a": "$asc.apps | where:'id':$args.app | pick:0 | default:''"
+          }
+        },
+        {
+          "if": "$rel_a.can_release",
+          "then": [
+            {
+              "script": "act.sh",
+              "args": [
+                "release",
+                "$rel_a.store.id",
+                "{$rel_a.name} {$rel_a.store.version}"
+              ],
+              "timeout": 90,
+              "as": "r"
+            },
+            {
+              "set": {
+                "last": "$r"
+              }
+            },
+            {
+              "refresh": "asc"
+            }
+          ],
+          "else": [
+            {
+              "set": {
+                "last": {
+                  "ok": false,
+                  "message": "That version isn't waiting to be released any more. Refresh and try again."
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "add_group": {
+      "args": {
+        "build": "text"
+      },
+      "timeout": 160,
+      "steps": [
+        {
+          "set": {
+            "grp_b": "$asc.builds | where:'id':$args.build | pick:0 | default:''"
+          }
+        },
+        {
+          "if": "$grp_b.id",
+          "then": [
+            {
+              "if": "$grp_b.choices | count",
+              "then": [
+                {
+                  "ask": {
+                    "title": "Add {$grp_b.title} to",
+                    "choices": "$grp_b.choices | pluck:'name'"
+                  },
+                  "as": "grp_pick"
+                },
+                {
+                  "set": {
+                    "grp_g": "$grp_b.choices | where:'name':$grp_pick | pick:0 | default:''"
+                  }
+                },
+                {
+                  "if": "$grp_g.id",
+                  "then": [
+                    {
+                      "script": "act.sh",
+                      "args": [
+                        "group",
+                        "$grp_b.id",
+                        "$grp_g.id",
+                        "$grp_b.title",
+                        "$grp_g.name"
+                      ],
+                      "timeout": 90,
+                      "as": "r"
+                    },
+                    {
+                      "set": {
+                        "last": "$r"
+                      }
+                    },
+                    {
+                      "refresh": "asc"
+                    }
+                  ]
+                }
+              ],
+              "else": [
+                {
+                  "set": {
+                    "last": {
+                      "ok": false,
+                      "message": "{$grp_b.app} has no TestFlight groups yet. Make one in App Store Connect."
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "else": [
+            {
+              "set": {
+                "last": {
+                  "ok": false,
+                  "message": "That isn't in App Store Connect any more. Refresh and try again."
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "expire": {
+      "args": {
+        "build": "text"
+      },
+      "timeout": 100,
+      "steps": [
+        {
+          "set": {
+            "exp_b": "$asc.builds | where:'id':$args.build | pick:0 | default:''"
+          }
+        },
+        {
+          "if": "$exp_b.id",
+          "then": [
+            {
+              "script": "act.sh",
+              "args": [
+                "expire",
+                "$exp_b.id",
+                "$exp_b.title"
+              ],
+              "timeout": 90,
+              "as": "r"
+            },
+            {
+              "set": {
+                "last": "$r"
+              }
+            },
+            {
+              "refresh": "asc"
+            }
+          ],
+          "else": [
+            {
+              "set": {
+                "last": {
+                  "ok": false,
+                  "message": "That isn't in App Store Connect any more. Refresh and try again."
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "next_build": {
+      "args": {
+        "app": "text"
+      },
+      "timeout": 70,
+      "steps": [
+        {
+          "set": {
+            "nxt_a": "$asc.apps | where:'id':$args.app | pick:0 | default:''"
+          }
+        },
+        {
+          "if": "$nxt_a.id",
+          "then": [
+            {
+              "script": "act.sh",
+              "args": [
+                "next",
+                "$nxt_a.id",
+                "$nxt_a.name"
+              ],
+              "timeout": 60,
+              "as": "r"
+            },
+            {
+              "if": "$r.copy",
+              "then": [
+                {
+                  "clipboard.write": {
+                    "text": "$r.copy"
+                  }
+                }
+              ]
+            },
+            {
+              "set": {
+                "last": {
+                  "ok": "$r.ok",
+                  "message": "$r.message"
+                }
+              }
+            }
+          ],
+          "else": [
+            {
+              "set": {
+                "last": {
+                  "ok": false,
+                  "message": "That isn't in App Store Connect any more. Refresh and try again."
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "crash_log": {
+      "args": {
+        "id": "text"
+      },
+      "timeout": 70,
+      "steps": [
+        {
+          "script": "act.sh",
+          "args": [
+            "crashlog",
+            "$args.id"
+          ],
+          "timeout": 60,
+          "as": "r"
+        },
+        {
+          "if": "$r.copy",
+          "then": [
+            {
+              "clipboard.write": {
+                "text": "$r.copy"
+              }
+            }
+          ]
+        },
+        {
+          "set": {
+            "last": {
+              "ok": "$r.ok",
+              "message": "$r.message"
+            }
+          }
+        }
+      ]
+    },
+    "reply": {
+      "args": {
+        "id": "text",
+        "title": "text"
+      },
+      "timeout": 300,
+      "steps": [
+        {
+          "ask": {
+            "title": "Reply to “{$args.title}”",
+            "message": "Your reply shows under the review on the App Store, for everyone to read.",
+            "input": "text"
+          },
+          "as": "text"
+        },
+        {
+          "if": "$text",
+          "then": [
+            {
+              "script": "act.sh",
+              "args": [
+                "reply",
+                "$args.id",
+                "$text"
+              ],
+              "timeout": 60,
+              "as": "r"
+            },
+            {
+              "set": {
+                "last": "$r"
+              }
+            },
+            {
+              "refresh": "fb"
+            }
+          ]
+        }
+      ]
+    },
+    "copy_text": {
+      "args": {
+        "text": "text"
+      },
+      "steps": [
+        {
+          "clipboard.write": {
+            "text": "$args.text"
+          }
+        },
+        {
+          "toast": "Copied"
+        }
+      ]
+    },
+    "open_app": {
+      "args": {
+        "app": "text"
+      },
+      "steps": [
+        {
+          "open": "https://appstoreconnect.apple.com/apps/{$args.app}"
+        }
+      ]
+    },
+    "open_testflight": {
+      "args": {
+        "app": "text"
+      },
+      "steps": [
+        {
+          "open": "https://appstoreconnect.apple.com/apps/{$args.app}/testflight"
+        }
+      ]
+    },
+    "get_asc": {
+      "steps": [
+        {
+          "open": "https://asccli.sh"
+        }
+      ]
+    },
+    "get_key": {
+      "steps": [
+        {
+          "open": "https://appstoreconnect.apple.com/access/integrations/api"
+        }
+      ]
+    },
+    "refresh_all": {
+      "steps": [
+        {
+          "refresh": "asc"
+        },
+        {
+          "refresh": "fb"
+        }
+      ]
+    },
+    "changed": {
+      "steps": [
+        {
+          "if": "$settings.share",
+          "then": [
+            {
+              "if": "$asc.news",
+              "then": [
+                {
+                  "send": {
+                    "shared": "$asc"
+                  },
+                  "alert": "$asc.news"
+                }
+              ],
+              "else": [
+                {
+                  "send": {
+                    "shared": "$asc"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "if": "$asc.news",
+          "then": [
+            {
+              "if": "$settings.notify",
+              "then": [
+                {
+                  "notify": {
+                    "title": "App Store Connect",
+                    "body": "$asc.news"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "fb_changed": {
+      "steps": [
+        {
+          "if": "$settings.share",
+          "then": [
+            {
+              "if": "$fb.news",
+              "then": [
+                {
+                  "send": {
+                    "shared-fb": "$fb"
+                  },
+                  "alert": "$fb.news"
+                }
+              ],
+              "else": [
+                {
+                  "send": {
+                    "shared-fb": "$fb"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "if": "$fb.news",
+          "then": [
+            {
+              "if": "$settings.notify",
+              "then": [
+                {
+                  "notify": {
+                    "title": "App Store Connect",
+                    "body": "$fb.news"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "asked": {
+      "timeout": 130,
+      "steps": [
+        {
+          "if": "$settings.share",
+          "then": [
+            {
+              "if": "$args.event.at | times:-1 | add:$now | tone:{good:'<=120', else:'bad'} | map:{good:true, else:false}",
+              "then": [
+                {
+                  "set": {
+                    "p_b": "$asc.builds | where:'id':$args.event.build | pick:0 | default:''"
+                  }
+                },
+                {
+                  "set": {
+                    "p_a": "$asc.apps | where:'id':$args.event.app | pick:0 | default:''"
+                  }
+                },
+                {
+                  "set": {
+                    "ask_do": "$args.event.do | map:{submit:'submit', release:'release', group:'group', else:'list'}"
+                  }
+                },
+                {
+                  "if": "$ask_do | map:{submit:true, else:false}",
+                  "then": [
+                    {
+                      "if": "$p_b.can_submit",
+                      "then": [
+                        {
+                          "script": "act.sh",
+                          "args": [
+                            "submit",
+                            "$p_b.id",
+                            "$p_b.title"
+                          ],
+                          "timeout": 90,
+                          "as": "r"
+                        },
+                        {
+                          "set": {
+                            "last": "$r"
+                          }
+                        },
+                        {
+                          "refresh": "asc"
+                        },
+                        {
+                          "send": {
+                            "done": "$r"
+                          },
+                          "to": "$args.from_id",
+                          "alert": "$r.message"
+                        }
+                      ],
+                      "else": [
+                        {
+                          "send": {
+                            "done": {
+                              "ok": false,
+                              "message": "That build can't go to beta review now"
+                            }
+                          },
+                          "to": "$args.from_id"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "if": "$ask_do | map:{release:true, else:false}",
+                  "then": [
+                    {
+                      "if": "$p_a.can_release",
+                      "then": [
+                        {
+                          "script": "act.sh",
+                          "args": [
+                            "release",
+                            "$p_a.store.id",
+                            "{$p_a.name} {$p_a.store.version}"
+                          ],
+                          "timeout": 90,
+                          "as": "r"
+                        },
+                        {
+                          "set": {
+                            "last": "$r"
+                          }
+                        },
+                        {
+                          "refresh": "asc"
+                        },
+                        {
+                          "send": {
+                            "done": "$r"
+                          },
+                          "to": "$args.from_id",
+                          "alert": "$r.message"
+                        }
+                      ],
+                      "else": [
+                        {
+                          "send": {
+                            "done": {
+                              "ok": false,
+                              "message": "That version isn't waiting to be released"
+                            }
+                          },
+                          "to": "$args.from_id"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "if": "$ask_do | map:{group:true, else:false}",
+                  "then": [
+                    {
+                      "if": "$p_b.id",
+                      "then": [
+                        {
+                          "set": {
+                            "p_g": "$p_b.choices | where:'id':$args.event.group | pick:0 | default:''"
+                          }
+                        },
+                        {
+                          "if": "$p_g.id",
+                          "then": [
+                            {
+                              "script": "act.sh",
+                              "args": [
+                                "group",
+                                "$p_b.id",
+                                "$p_g.id",
+                                "$p_b.title",
+                                "$p_g.name"
+                              ],
+                              "timeout": 90,
+                              "as": "r"
+                            },
+                            {
+                              "set": {
+                                "last": "$r"
+                              }
+                            },
+                            {
+                              "refresh": "asc"
+                            },
+                            {
+                              "send": {
+                                "done": "$r"
+                              },
+                              "to": "$args.from_id",
+                              "alert": "$r.message"
+                            }
+                          ],
+                          "else": [
+                            {
+                              "send": {
+                                "done": {
+                                  "ok": false,
+                                  "message": "Your Mac doesn't see that group"
+                                }
+                              },
+                              "to": "$args.from_id"
+                            }
+                          ]
+                        }
+                      ],
+                      "else": [
+                        {
+                          "send": {
+                            "done": {
+                              "ok": false,
+                              "message": "Your Mac doesn't see that in App Store Connect any more"
+                            }
+                          },
+                          "to": "$args.from_id"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "if": "$ask_do | map:{list:true, else:false}",
+                  "then": [
+                    {
+                      "send": {
+                        "shared": "$asc"
+                      },
+                      "to": "$args.from_id"
+                    },
+                    {
+                      "send": {
+                        "shared-fb": "$fb"
+                      },
+                      "to": "$args.from_id"
+                    },
+                    {
+                      "send": {
+                        "done": {
+                          "ok": true,
+                          "message": "Up to date"
+                        }
+                      },
+                      "to": "$args.from_id"
+                    }
+                  ]
+                }
+              ],
+              "else": [
+                {
+                  "send": {
+                    "done": {
+                      "ok": false,
+                      "message": "Your Mac got that too late, so it did nothing. Try again."
+                    }
+                  },
+                  "to": "$args.from_id"
+                }
+              ]
+            }
+          ],
+          "else": [
+            {
+              "send": {
+                "done": {
+                  "ok": false,
+                  "message": "Turn on Show on my iPhone in the App Store Connect card in TailApps on your Mac"
+                }
+              },
+              "to": "$args.from_id"
+            }
+          ]
+        }
+      ]
+    },
+    "heard": {
+      "steps": [
+        {
+          "if": "$args.event.headline | map:{null:false, else:true}",
+          "then": [
+            {
+              "set": {
+                "asc": "$args.event",
+                "mac": "$args.from_id"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "heard_fb": {
+      "steps": [
+        {
+          "if": "$args.event.kind | map:{inbox:true, else:false}",
+          "then": [
+            {
+              "set": {
+                "fb": "$args.event",
+                "mac": "$args.from_id"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "finished": {
+      "steps": [
+        {
+          "if": "$args.event.message",
+          "then": [
+            {
+              "set": {
+                "last": "$args.event",
+                "pending_at": 0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "ask_submit": {
+      "args": {
+        "build": "text"
+      },
+      "steps": [
+        {
+          "send": {
+            "ask": {
+              "do": "submit",
+              "build": "$args.build",
+              "at": "$now"
+            }
+          },
+          "to": "$mac"
+        },
+        {
+          "set": {
+            "pending_at": "$now"
+          }
+        },
+        {
+          "set": {
+            "last": {
+              "ok": true,
+              "message": "Asked your Mac…"
+            }
+          }
+        }
+      ]
+    },
+    "ask_release": {
+      "args": {
+        "app": "text"
+      },
+      "steps": [
+        {
+          "send": {
+            "ask": {
+              "do": "release",
+              "app": "$args.app",
+              "at": "$now"
+            }
+          },
+          "to": "$mac"
+        },
+        {
+          "set": {
+            "pending_at": "$now"
+          }
+        },
+        {
+          "set": {
+            "last": {
+              "ok": true,
+              "message": "Asked your Mac…"
+            }
+          }
+        }
+      ]
+    },
+    "ask_group": {
+      "args": {
+        "build": "text"
+      },
+      "timeout": 160,
+      "steps": [
+        {
+          "set": {
+            "pg_b": "$asc.builds | where:'id':$args.build | pick:0 | default:''"
+          }
+        },
+        {
+          "if": "$pg_b.id",
+          "then": [
+            {
+              "if": "$pg_b.choices | count",
+              "then": [
+                {
+                  "ask": {
+                    "title": "Add {$pg_b.title} to",
+                    "choices": "$pg_b.choices | pluck:'name'"
+                  },
+                  "as": "pg_pick"
+                },
+                {
+                  "set": {
+                    "pg_g": "$pg_b.choices | where:'name':$pg_pick | pick:0 | default:''"
+                  }
+                },
+                {
+                  "if": "$pg_g.id",
+                  "then": [
+                    {
+                      "send": {
+                        "ask": {
+                          "do": "group",
+                          "build": "$pg_b.id",
+                          "group": "$pg_g.id",
+                          "at": "$now"
+                        }
+                      },
+                      "to": "$mac"
+                    },
+                    {
+                      "set": {
+                        "pending_at": "$now"
+                      }
+                    },
+                    {
+                      "set": {
+                        "last": {
+                          "ok": true,
+                          "message": "Asked your Mac…"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "else": [
+                {
+                  "set": {
+                    "last": {
+                      "ok": false,
+                      "message": "No TestFlight groups for this app yet"
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "else": [
+            {
+              "set": {
+                "last": {
+                  "ok": false,
+                  "message": "That build isn't there any more. Ask your Mac for the latest."
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "ask_list": {
+      "steps": [
+        {
+          "send": {
+            "ask": {
+              "do": "list",
+              "at": "$now"
+            }
+          },
+          "to": "$mac"
+        },
+        {
+          "set": {
+            "pending_at": "$now"
+          }
+        },
+        {
+          "set": {
+            "last": {
+              "ok": true,
+              "message": "Asked your Mac…"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "views": {
+    "menubar": {
+      "icon": "app.badge.checkmark",
+      "label": "$asc.headline",
+      "label_tone": "$asc.tone",
+      "label_icon": "$asc.missing | map:{true:'exclamationmark.triangle', else:'app.badge.checkmark'}",
+      "card": "main",
+      "in_menu": "card"
+    },
+    "floating": {
+      "card": "main",
+      "width": "default"
+    },
+    "phone": {
+      "card": "phone"
+    }
+  }
+}

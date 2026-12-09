@@ -4,7 +4,7 @@
   "name": "Claude sessions",
   "description": "Your running Claude Code sessions: folder, working, done or waiting on you, and for how long. Fed by Claude Code hooks on your Mac; with Sync to My Devices it nudges your iPhone too.",
   "icon": "sparkles",
-  "version": 3,
+  "version": 4,
   "permissions": [
     "inbox:agent",
     "inbox:tools",
@@ -253,9 +253,12 @@
                   "if": "$incoming | map:{waiting:true, else:false}",
                   "then": [
                     {
-                      "notify": {
+                      "notch": {
                         "title": "Claude needs you",
-                        "body": "{$args.event.cwd | split:'/' | limit:-1 | join}: {$args.event.message | default:'A session is waiting'}"
+                        "body": "{$args.event.cwd | split:'/' | limit:-1 | join}: {$args.event.message | default:'A session is waiting'}",
+                        "icon": "bubble.left.and.bubble.right",
+                        "tone": "warn",
+                        "seconds": 10
                       }
                     },
                     {
@@ -638,6 +641,11 @@
     },
     "phone": {
       "card": "phone"
+    },
+    "notch": {
+      "icon": "sparkles",
+      "label": "$mood | map:{waiting:'Needs you', busy:'Working', else:''}",
+      "label_tone": "$mood | tone:{waiting:'warn', busy:'accent', else:'neutral'}"
     }
   }
 }

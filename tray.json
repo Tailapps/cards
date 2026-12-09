@@ -4,7 +4,7 @@
   "name": "File Tray",
   "description": "A shelf for files: drop them on it, then drag one or all of them out to Finder or any app on your Mac, or share them from your iPhone. Files stay a day.",
   "icon": "tray",
-  "version": 1,
+  "version": 2,
   "permissions": ["share"],
   "settings": {
     "clear_on_drag": { "type": "toggle", "label": "Take a file off the tray once it's dragged out", "default": true }
@@ -78,6 +78,7 @@
     }
   ],
   "views": {
-    "menubar": { "icon": "tray", "card": "main" }
+    "menubar": { "icon": "tray", "card": "main" },
+    "notch": { "icon": "tray", "card": "main", "label": "$tray | count | map:{0:''}" }
   }
 }

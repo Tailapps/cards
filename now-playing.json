@@ -4,7 +4,7 @@
   "name": "Now Playing",
   "description": "What Music or Spotify is playing on your Mac, with the cover, live progress and play, pause and skip. Your iPhone shows and controls it too: turn on Sync to My Devices on both.",
   "icon": "play.circle",
-  "version": 1,
+  "version": 2,
   "permissions": [
     "media.read",
     "media.control",
@@ -291,6 +291,11 @@
       "label_icon": "$track.playing | map:{true:'play.fill', else:'pause.fill'}"
     },
     "floating": { "card": "main", "width": "narrow", "pin": true },
-    "phone": { "card": "phone" }
+    "phone": { "card": "phone" },
+    "notch": {
+      "card": "main",
+      "icon": "music.note",
+      "label": "$track.title | default:''"
+    }
   }
 }

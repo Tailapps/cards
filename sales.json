@@ -1,0 +1,432 @@
+{
+  "schema": "tailapps/v0",
+  "app": "sales",
+  "name": "Today's Sales",
+  "description": "Today's sales across Stripe, Paddle, Polar, Gumroad and Dodo Payments, beside the notch, with an alert for each new sale. Use one currency everywhere; days run on UTC.",
+  "icon": "cart",
+  "version": 1,
+  "permissions": [
+    "net:api.stripe.com",
+    "net:api.paddle.com",
+    "net:api.polar.sh",
+    "net:api.gumroad.com",
+    "net:live.dodopayments.com",
+    "notify"
+  ],
+  "settings": {
+    "stripe": {
+      "type": "connection",
+      "label": "Stripe restricted key (read: Charges)",
+      "kind": "bearer"
+    },
+    "paddle": {
+      "type": "connection",
+      "label": "Paddle API key (read: Transactions)",
+      "kind": "bearer"
+    },
+    "polar": {
+      "type": "connection",
+      "label": "Polar organization access token (metrics:read)",
+      "kind": "bearer"
+    },
+    "gumroad": {
+      "type": "connection",
+      "label": "Gumroad access token (view_sales)",
+      "kind": "bearer"
+    },
+    "dodo": {
+      "type": "connection",
+      "label": "Dodo Payments live API key",
+      "kind": "bearer"
+    },
+    "currency": {
+      "type": "select",
+      "label": "Currency",
+      "options": [
+        "USD",
+        "EUR",
+        "GBP",
+        "CAD",
+        "AUD",
+        "CHF",
+        "SEK",
+        "NOK",
+        "DKK",
+        "PLN",
+        "INR",
+        "BRL",
+        "SGD",
+        "NZD"
+      ],
+      "default": "USD"
+    },
+    "goal": {
+      "type": "number",
+      "label": "Daily goal (0 for none)",
+      "min": 0,
+      "default": 0
+    },
+    "alerts": {
+      "type": "toggle",
+      "label": "Alert out of the notch for each new sale",
+      "default": true
+    }
+  },
+  "state": {
+    "total": {
+      "type": "number",
+      "default": 0
+    },
+    "orders": {
+      "type": "number",
+      "default": 0
+    },
+    "s_amt": {
+      "type": "number",
+      "default": 0
+    },
+    "p_amt": {
+      "type": "number",
+      "default": 0
+    },
+    "o_amt": {
+      "type": "number",
+      "default": 0
+    },
+    "g_amt": {
+      "type": "number",
+      "default": 0
+    },
+    "d_amt": {
+      "type": "number",
+      "default": 0
+    },
+    "s_n": {
+      "type": "number",
+      "default": 0
+    },
+    "p_n": {
+      "type": "number",
+      "default": 0
+    },
+    "o_n": {
+      "type": "number",
+      "default": 0
+    },
+    "g_n": {
+      "type": "number",
+      "default": 0
+    },
+    "d_n": {
+      "type": "number",
+      "default": 0
+    },
+    "prev_total": {
+      "type": "number",
+      "default": 0
+    },
+    "prev_orders": {
+      "type": "number",
+      "default": 0
+    },
+    "gain": {
+      "type": "number",
+      "default": 0
+    },
+    "gain_n": {
+      "type": "number",
+      "default": 0
+    },
+    "parts": {
+      "type": "list",
+      "default": []
+    }
+  },
+  "sources": {
+    "stripe": {
+      "fetch": "https://api.stripe.com/v1/charges?limit=100&created%5Bgte%5D={$now | start:'day':'UTC'}",
+      "auth": "$settings.stripe",
+      "select": "data",
+      "when": "$settings.stripe",
+      "every": 300,
+      "on": "open",
+      "on_change": "tally"
+    },
+    "paddle": {
+      "fetch": "https://api.paddle.com/transactions?status=completed&per_page=200&created_at%5BGTE%5D={$now | date:'iso':'UTC'}T00:00:00Z",
+      "auth": "$settings.paddle",
+      "select": "data",
+      "when": "$settings.paddle",
+      "every": 300,
+      "on": "open",
+      "on_change": "tally"
+    },
+    "polar": {
+      "fetch": "https://api.polar.sh/v1/metrics/?interval=day&start_date={$now | date:'iso':'UTC'}&end_date={$now | date:'iso':'UTC'}",
+      "auth": "$settings.polar",
+      "select": "periods",
+      "when": "$settings.polar",
+      "every": 300,
+      "on": "open",
+      "on_change": "tally"
+    },
+    "gumroad": {
+      "fetch": "https://api.gumroad.com/v2/sales?after={$now | date:'iso':'UTC'}",
+      "auth": "$settings.gumroad",
+      "select": "sales",
+      "when": "$settings.gumroad",
+      "every": 300,
+      "on": "open",
+      "on_change": "tally"
+    },
+    "dodo": {
+      "fetch": "https://live.dodopayments.com/payments?status=succeeded&page_size=100&created_at_gte={$now | date:'iso':'UTC'}T00:00:00Z",
+      "auth": "$settings.dodo",
+      "select": "items",
+      "when": "$settings.dodo",
+      "every": 300,
+      "on": "open",
+      "on_change": "tally"
+    }
+  },
+  "actions": {
+    "tally": {
+      "steps": [
+        {
+          "set": {
+            "prev_total": "$total",
+            "prev_orders": "$orders"
+          }
+        },
+        {
+          "set": {
+            "s_amt": "$stripe | where:{status:'succeeded'} | sum:'amount'",
+            "s_n": "$stripe | where:{status:'succeeded'} | count",
+            "p_amt": "$paddle | pluck:'details' | pluck:'totals' | sum:'grand_total'",
+            "p_n": "$paddle | count",
+            "o_amt": "$polar | sum:'revenue'",
+            "o_n": "$polar | sum:'orders'",
+            "g_amt": "$gumroad | sum:'price'",
+            "g_n": "$gumroad | count",
+            "d_amt": "$dodo | sum:'total_amount'",
+            "d_n": "$dodo | count"
+          }
+        },
+        {
+          "set": {
+            "total": "$s_amt | add:$p_amt | add:$o_amt | add:$g_amt | add:$d_amt",
+            "orders": "$s_n | add:$p_n | add:$o_n | add:$g_n | add:$d_n"
+          }
+        },
+        {
+          "set": {
+            "parts": [
+              {
+                "value": "$s_amt",
+                "label": "Stripe",
+                "hue": "indigo"
+              },
+              {
+                "value": "$p_amt",
+                "label": "Paddle",
+                "hue": "yellow"
+              },
+              {
+                "value": "$o_amt",
+                "label": "Polar",
+                "hue": "blue"
+              },
+              {
+                "value": "$g_amt",
+                "label": "Gumroad",
+                "hue": "pink"
+              },
+              {
+                "value": "$d_amt",
+                "label": "Dodo",
+                "hue": "teal"
+              }
+            ]
+          }
+        },
+        {
+          "set": {
+            "gain": "$total",
+            "gain_n": "$orders"
+          }
+        },
+        {
+          "increment": {
+            "gain": "-$prev_total",
+            "gain_n": "-$prev_orders"
+          },
+          "min": 0
+        },
+        {
+          "if": "$gain_n",
+          "then": [
+            {
+              "if": "$settings.alerts",
+              "then": [
+                {
+                  "if": "$args.previous | map:{null:false, else:true}",
+                  "then": [
+                    {
+                      "notch": {
+                        "title": "{$gain_n | map:{1:'New sale', else:'New sales'}} +{$gain | times:0.01 | currency:$settings.currency:'full'}",
+                        "body": "Today {$total | times:0.01 | currency:$settings.currency} from {$orders} orders",
+                        "icon": "cart.fill",
+                        "tone": "good",
+                        "seconds": 8
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "refresh": {
+      "steps": [
+        {
+          "refresh": "stripe"
+        },
+        {
+          "refresh": "paddle"
+        },
+        {
+          "refresh": "polar"
+        },
+        {
+          "refresh": "gumroad"
+        },
+        {
+          "refresh": "dodo"
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "row": [
+              {
+                "text": "Today's sales",
+                "emphasis": "strong"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "button": "Refresh",
+                "icon": "arrow.clockwise",
+                "icon_only": true,
+                "on": "refresh",
+                "style": "secondary"
+              }
+            ],
+            "align": "center"
+          },
+          {
+            "row": [
+              {
+                "stat": "$total | times:0.01 | currency:$settings.currency",
+                "label": "{$orders} orders",
+                "size": "xl",
+                "tone": "good"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "badge": "Goal {$settings.goal | currency:$settings.currency}",
+                "tone": "neutral",
+                "when": "$settings.goal"
+              }
+            ],
+            "align": "center"
+          },
+          {
+            "progress": "$parts",
+            "style": "bar",
+            "max": "$settings.goal | times:100",
+            "when": "$settings.goal"
+          },
+          {
+            "progress": "$parts",
+            "style": "bar",
+            "when": "$settings.goal | map:{0:true, null:true, else:false}"
+          },
+          {
+            "grid": [
+              {
+                "stat": "$s_amt | times:0.01 | currency:$settings.currency",
+                "label": "Stripe · {$s_n}",
+                "size": "s",
+                "when": "$settings.stripe"
+              },
+              {
+                "stat": "$p_amt | times:0.01 | currency:$settings.currency",
+                "label": "Paddle · {$p_n}",
+                "size": "s",
+                "when": "$settings.paddle"
+              },
+              {
+                "stat": "$o_amt | times:0.01 | currency:$settings.currency",
+                "label": "Polar · {$o_n}",
+                "size": "s",
+                "when": "$settings.polar"
+              },
+              {
+                "stat": "$g_amt | times:0.01 | currency:$settings.currency",
+                "label": "Gumroad · {$g_n}",
+                "size": "s",
+                "when": "$settings.gumroad"
+              },
+              {
+                "stat": "$d_amt | times:0.01 | currency:$settings.currency",
+                "label": "Dodo · {$d_n}",
+                "size": "s",
+                "when": "$settings.dodo"
+              }
+            ],
+            "columns": {
+              "default": 3,
+              "narrow": 2
+            }
+          },
+          {
+            "text": "No sales yet today. Each store you sell through needs its key in Settings.",
+            "size": "s",
+            "emphasis": "subtle",
+            "when": "$orders | map:{0:true, else:false}"
+          }
+        ],
+        "gap": "s"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "cart",
+      "label": "$total | times:0.01 | currency:$settings.currency",
+      "label_tone": "$gain_n | map:{0:'neutral', else:'good'}",
+      "card": "main",
+      "in_menu": "card"
+    },
+    "notch": {
+      "icon": "cart",
+      "label": "$total | times:0.01 | currency:$settings.currency",
+      "label_tone": "good"
+    }
+  },
+  "style": {
+    "accent": "#1f8f4e",
+    "density": "compact"
+  }
+}

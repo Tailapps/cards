@@ -578,7 +578,7 @@
                 "on_change": "set_alerts"
               },
               {
-                "text": "On the Mac, five minutes away from the keyboard counts as a break and starts the next round when you're back.",
+                "text": "On a computer, five minutes away from the keyboard counts as a break and starts the next round when you're back.",
                 "size": "s",
                 "emphasis": "subtle",
                 "platforms": [

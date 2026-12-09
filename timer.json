@@ -4,7 +4,7 @@
   "name": "Timer",
   "description": "One countdown timer: type a length like 4:30 or 25, or tap a preset, then start. It rings even with TailApps closed, and with sync on it runs on all your devices.",
   "icon": "timer",
-  "version": 4,
+  "version": 5,
   "on_sync": "reschedule",
   "permissions": [
     "notify"
@@ -631,6 +631,11 @@
       "width": "narrow",
       "pin": true,
       "chrome": "none"
+    },
+    "notch": {
+      "icon": "timer",
+      "label": "{$ends_at | until}{$status | map:{paused:'Paused', else:''}}",
+      "label_tone": "$status | map:{running:'accent', else:'neutral'}"
     }
   },
   "style": {

@@ -2,9 +2,9 @@
   "schema": "tailapps/v0",
   "app": "pomodoro",
   "name": "Pomodoro",
-  "description": "A focus timer with short and long breaks and a notification when each ends, on your Mac or iPhone. To share one timer, turn on \"Share the timer\" on each device, then Sync to My Devices.",
+  "description": "A focus timer with short and long breaks and an alert when each ends, on your Mac or iPhone. To share one timer, turn on \"Share the timer\" on each device, then Sync to My Devices.",
   "icon": "timer",
-  "version": 5,
+  "version": 6,
   "permissions": [
     "notify",
     "inbox:timer",
@@ -776,9 +776,12 @@
               }
             },
             {
-              "notify": {
+              "notch": {
                 "title": "$phase | map:{work:'Break over', else:'Focus session done'}",
-                "body": "$phase | map:{work:'Time to focus again.', short:'Take a short break.', long:'Take a long break, you earned it.'}"
+                "body": "$phase | map:{work:'Time to focus again.', short:'Take a short break.', long:'Take a long break, you earned it.'}",
+                "icon": "timer",
+                "tone": "$phase | map:{work:'accent', else:'good'}",
+                "seconds": 8
               }
             },
             {
@@ -903,6 +906,11 @@
       "card": "main",
       "pin": true,
       "width": "narrow"
+    },
+    "notch": {
+      "icon": "timer",
+      "label": "{$status | map:{paused:'Paused ', idle:'Ready', else:''}}{$ends_at | until}{$left | duration}",
+      "label_tone": "$phase | map:{work:'accent', else:'good'}"
     }
   },
   "style": {

@@ -47,6 +47,14 @@
     "link": {
       "type": "any",
       "default": null
+    },
+    "cand": {
+      "type": "any",
+      "default": null
+    },
+    "plain": {
+      "type": "bool",
+      "default": true
     }
   },
   "sources": {
@@ -71,7 +79,9 @@
           "set": {
             "title": "",
             "body": "",
-            "link": ""
+            "link": "",
+            "cand": "",
+            "plain": true
           }
         },
         {
@@ -145,11 +155,21 @@
           ]
         },
         {
+          "if": "$body",
+          "then": [
+            {
+              "set": {
+                "plain": false
+              }
+            }
+          ]
+        },
+        {
           "if": "$args.event.link",
           "then": [
             {
               "set": {
-                "link": "$args.event.link"
+                "cand": "$args.event.link"
               }
             }
           ]
@@ -159,7 +179,17 @@
           "then": [
             {
               "set": {
-                "link": "$args.event.url"
+                "cand": "$args.event.url"
+              }
+            }
+          ]
+        },
+        {
+          "if": "$cand | matches:'(?i)^https?://' | count",
+          "then": [
+            {
+              "set": {
+                "link": "$cand"
               }
             }
           ]
@@ -171,6 +201,7 @@
               "title": "$title",
               "text": "$body",
               "url": "$link",
+              "raw": "$plain",
               "data": "$args.event",
               "at": "$now"
             }
@@ -294,7 +325,7 @@
                 }
               ]
             },
-            "empty": "Nothing yet. In this card's settings, get a push URL, then post JSON to it from Zapier, Make, n8n or a script, like {\"title\": \"New order\", \"text\": \"£59 from Sam\", \"url\": \"https://…\"}.",
+            "empty": "Nothing yet. On your Mac, open this card's settings and get a push URL, then post JSON to it from Zapier, Make, n8n or a script, like {\"title\": \"New order\", \"text\": \"£59 from Sam\", \"url\": \"https://…\"}.",
             "item": {
               "column": [
                 {
@@ -332,7 +363,7 @@
                   "lang": "json",
                   "lines": 6,
                   "copy": false,
-                  "when": "$item.text | default:'none' | map:{none:true, else:false}"
+                  "when": "$item.raw"
                 }
               ],
               "gap": "xs"

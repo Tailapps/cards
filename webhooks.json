@@ -1,0 +1,398 @@
+{
+  "schema": "tailapps/v0",
+  "app": "webhooks",
+  "name": "Webhooks",
+  "description": "The latest things your automations send, on your computer and phone. Post JSON to its push URL from Zapier, Make, n8n or a script, and start an automation from a button.",
+  "icon": "tray.and.arrow.down",
+  "version": 1,
+  "permissions": [
+    "inbox:hooks",
+    "net:$settings.hook",
+    "notify",
+    "open:url",
+    "clipboard.write"
+  ],
+  "settings": {
+    "hook": {
+      "type": "url",
+      "label": "Automation webhook URL (optional)"
+    },
+    "alerts": {
+      "type": "toggle",
+      "label": "Notify me when something arrives",
+      "default": false
+    }
+  },
+  "state": {
+    "items": {
+      "type": "list",
+      "default": []
+    },
+    "seq": {
+      "type": "number",
+      "default": 0
+    },
+    "draft": {
+      "type": "text",
+      "default": ""
+    },
+    "title": {
+      "type": "any",
+      "default": null
+    },
+    "body": {
+      "type": "any",
+      "default": null
+    },
+    "link": {
+      "type": "any",
+      "default": null
+    }
+  },
+  "sources": {
+    "hook": {
+      "inbox": "hooks",
+      "on_receive": "take",
+      "platforms": [
+        "macos",
+        "ios"
+      ]
+    }
+  },
+  "actions": {
+    "take": {
+      "steps": [
+        {
+          "increment": {
+            "seq": 1
+          }
+        },
+        {
+          "set": {
+            "title": "",
+            "body": "",
+            "link": ""
+          }
+        },
+        {
+          "if": "$args.event.subject",
+          "then": [
+            {
+              "set": {
+                "title": "$args.event.subject"
+              }
+            }
+          ]
+        },
+        {
+          "if": "$args.event.name",
+          "then": [
+            {
+              "set": {
+                "title": "$args.event.name"
+              }
+            }
+          ]
+        },
+        {
+          "if": "$args.event.title",
+          "then": [
+            {
+              "set": {
+                "title": "$args.event.title"
+              }
+            }
+          ]
+        },
+        {
+          "if": "$args.event.description",
+          "then": [
+            {
+              "set": {
+                "body": "$args.event.description"
+              }
+            }
+          ]
+        },
+        {
+          "if": "$args.event.body",
+          "then": [
+            {
+              "set": {
+                "body": "$args.event.body"
+              }
+            }
+          ]
+        },
+        {
+          "if": "$args.event.message",
+          "then": [
+            {
+              "set": {
+                "body": "$args.event.message"
+              }
+            }
+          ]
+        },
+        {
+          "if": "$args.event.text",
+          "then": [
+            {
+              "set": {
+                "body": "$args.event.text"
+              }
+            }
+          ]
+        },
+        {
+          "if": "$args.event.link",
+          "then": [
+            {
+              "set": {
+                "link": "$args.event.link"
+              }
+            }
+          ]
+        },
+        {
+          "if": "$args.event.url",
+          "then": [
+            {
+              "set": {
+                "link": "$args.event.url"
+              }
+            }
+          ]
+        },
+        {
+          "push": {
+            "items": {
+              "id": "{$seq}",
+              "title": "$title",
+              "text": "$body",
+              "url": "$link",
+              "data": "$args.event",
+              "at": "$now"
+            }
+          },
+          "max": 50
+        },
+        {
+          "if": "$settings.alerts",
+          "then": [
+            {
+              "notify": {
+                "title": "$title | default:'Webhook received'",
+                "body": "$body | default:''"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "pick": {
+      "steps": [
+        {
+          "if": "$args.item.url",
+          "then": [
+            {
+              "open": "$args.item.url"
+            }
+          ],
+          "else": [
+            {
+              "clipboard.write": {
+                "text": "$args.item.data | json"
+              }
+            },
+            {
+              "toast": "Copied the JSON"
+            }
+          ]
+        }
+      ]
+    },
+    "copy": {
+      "steps": [
+        {
+          "clipboard.write": {
+            "text": "$args.item.data | json"
+          }
+        },
+        {
+          "toast": "Copied the JSON"
+        }
+      ]
+    },
+    "forget": {
+      "steps": [
+        {
+          "remove": {
+            "items": {
+              "match": {
+                "id": "$args.item.id"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "clear": {
+      "steps": [
+        {
+          "set": {
+            "items": []
+          }
+        }
+      ]
+    },
+    "start": {
+      "steps": [
+        {
+          "fetch": "$settings.hook",
+          "method": "POST",
+          "body": {
+            "text": "$draft",
+            "from": "TailApps",
+            "at": "$now"
+          }
+        },
+        {
+          "set": {
+            "draft": ""
+          }
+        },
+        {
+          "toast": "Sent to your automation"
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "list": "$items",
+            "limit": 50,
+            "on_pick": "pick",
+            "swipe": {
+              "leading": [
+                {
+                  "label": "Copy JSON",
+                  "icon": "doc.on.doc",
+                  "on": "copy"
+                }
+              ],
+              "trailing": [
+                {
+                  "label": "Remove",
+                  "icon": "trash",
+                  "style": "destructive",
+                  "on": "forget"
+                }
+              ]
+            },
+            "empty": "Nothing yet. In this card's settings, get a push URL, then post JSON to it from Zapier, Make, n8n or a script, like {\"title\": \"New order\", \"text\": \"£59 from Sam\", \"url\": \"https://…\"}.",
+            "item": {
+              "column": [
+                {
+                  "row": [
+                    {
+                      "text": "$item.title | default:'Webhook'",
+                      "emphasis": "strong",
+                      "lines": 1,
+                      "grow": true
+                    },
+                    {
+                      "icon": "arrow.up.right",
+                      "size": "s",
+                      "when": "$item.url",
+                      "tone": "neutral"
+                    },
+                    {
+                      "text": "$item.at | ago",
+                      "size": "xs",
+                      "emphasis": "subtle"
+                    }
+                  ],
+                  "align": "center",
+                  "gap": "s"
+                },
+                {
+                  "text": "$item.text",
+                  "size": "s",
+                  "emphasis": "subtle",
+                  "lines": 3,
+                  "when": "$item.text"
+                },
+                {
+                  "code": "$item.data | json",
+                  "lang": "json",
+                  "lines": 6,
+                  "copy": false,
+                  "when": "$item.text | default:'none' | map:{none:true, else:false}"
+                }
+              ],
+              "gap": "xs"
+            }
+          },
+          {
+            "row": [
+              {
+                "field": "Message",
+                "bind": "$draft",
+                "placeholder": "Note for your automation (optional)",
+                "on_submit": "start",
+                "grow": true
+              },
+              {
+                "button": "Send",
+                "icon": "paperplane",
+                "icon_only": true,
+                "on": "start",
+                "style": "primary",
+                "disabled": "$running.start"
+              }
+            ],
+            "align": "center",
+            "gap": "s",
+            "when": "$settings.hook"
+          },
+          {
+            "row": [
+              {
+                "text": "Last one {$items.0.at | ago}",
+                "size": "xs",
+                "emphasis": "subtle",
+                "grow": true
+              },
+              {
+                "button": "Clear",
+                "on": "clear",
+                "style": "plain",
+                "confirm": "Clear every item on this device?"
+              }
+            ],
+            "align": "center",
+            "when": "$items"
+          }
+        ],
+        "gap": "s"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "tray.and.arrow.down",
+      "card": "main",
+      "label": "$items.0.title | default:'' | truncate:20",
+      "in_menu": "card"
+    },
+    "floating": {
+      "card": "main",
+      "width": "default"
+    }
+  }
+}

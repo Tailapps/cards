@@ -38,7 +38,7 @@ Other ways to install it are in the [docs](https://tailapps.com/docs/skills). Th
 | [Plants](plants.json) | When each plant was last watered. Tap one for its own screen, with Watered and Delete. Plants and History are tabs along the bottom on the iPhone and in the Mac's pop-out. |
 | [World Clock](world-clock.json) | Your cities' times, days and working hours, who's there and how to say hello. Reorder them, slide a day ahead or back to plan a call. Same cities on all your devices. |
 | [Timer](timer.json) | One countdown: type a length like 4:30 or 25, or tap a preset, then start. Name it and pick its colour in Settings. It rings even with TailApps closed, and with sync on it runs on all your devices. |
-| [Pomodoro](pomodoro.json) | A focus timer with short and long breaks and a notification when each ends, on your Mac or iPhone. To share one timer, turn on "Share the timer" on each device, then Sync to My Devices. |
+| [Pomodoro](pomodoro.json) | A focus timer with short and long breaks and an alert when each ends, on your Mac or iPhone. To share one timer, turn on "Share the timer" on each device, then Sync to My Devices. |
 | [Year Progress](year-progress.json) | How much of the year has gone, as a big number and a bar, with the day of the year and the days left, plus this quarter, month, week and today. Show the year's % in your menu bar. Needs TailApps with the `through` formatter. |
 | [Stage Timer](stage-timer.json) | A timer for talks: a rundown of timed segments, a big countdown that turns green, yellow and red and counts overtime, and messages for the speaker. Run it on one device and show it big on another: turn on Sync to My Devices on both. |
 | [Subscriptions](subscriptions.json) | Every subscription with its price, cycle and next renewal, what they cost a month and a year, and a reminder two days before each renews. Synced between your Mac and iPhone. |
@@ -57,6 +57,7 @@ Other ways to install it are in the [docs](https://tailapps.com/docs/skills). Th
 | [Summarise](summarise.json) | Paste any text and get a short summary and its to-dos from the AI model built into your Mac or iPhone, then translate the summary. Nothing leaves the device. Needs Apple Intelligence. |
 | [Clipboard History](clipboard-history.json) | Keeps the last 50 things you copy on your Mac, text and pictures, to copy again with a click. Passwords are skipped, and it never syncs. On the iPhone, tap Paste to keep what you copied. |
 | [File Tray](tray.json) | A shelf for files: drop them on it, then drag one or all of them out to Finder or any app on your Mac, or share them from your iPhone. Files stay a day. |
+| [Weather](weather.json) | The weather where you are, or in a place you type: now, today's high and low, the chance of rain and the next 24 hours, beside the notch and on your iPhone. From Open-Meteo, no account or key. |
 | [Folder Tidy](folder-tidy.json) | Lists a folder you choose, moves files out one at a time or all at once (a job you can stop, with a note when done), and puts a word in front of every name. Mac only. Never deletes. |
 
 ### Capture and media
@@ -76,6 +77,7 @@ Other ways to install it are in the [docs](https://tailapps.com/docs/skills). Th
 | [Soundboard](soundboard.json) | Nine pads that play sounds on your Mac, macOS's own or files from a folder you pick, plus a line for the Mac to say out loud. Tap them on your iPhone and the Mac plays them. |
 | [Looks](looks.json) | Save wallpapers as named looks, like Focus or Evening, and switch every screen of your Mac to one in a click, from the Mac or your iPhone. |
 | [Timelapse](timelapse.json) | A screenshot of your Mac every few seconds into a folder, then a video with ffmpeg. Start and stop it from your iPhone too. Needs ffmpeg (`brew install ffmpeg`). |
+| [Remove Background](cutout.json) | Drop a photo on it (or on the notch) and it lifts out the person, pet or product onto a transparent background, on this device. Drag the cut-out into any app, copy it or share it. |
 
 ### Across devices
 
@@ -121,12 +123,14 @@ Other ways to install it are in the [docs](https://tailapps.com/docs/skills). Th
 | [Battery](battery.json) | Your battery in the menu bar with its health, cycles and temperature, your AirPods, mouse and keyboard, and alerts when it's low, charged enough or the charger goes in or out. |
 | [Keep Awake](keep-awake.json) | Keep this Mac (or the iPhone's screen) awake for a while or until you stop, with no script. The Mac lets go by itself when the time is up or TailApps quits. |
 | [On Air](on-air.json) | On air in the menu bar while any app uses your mic or camera, the app in front, time away, and recent calls. It only knows that something listens, never what. Mac only. |
+| [Notch Alerts](notch-alerts.json) | Alerts out of the notch when the sound output changes or mutes, the charger goes in or out, Low Power Mode turns on, headphones connect, or the network drops. |
 
 ### Business
 
 | Card | What it does |
 | --- | --- |
 | [Today](today.json) | Your shop's day at a glance: orders, revenue, visitors and the latest orders, pushed by your shop's server straight to your iPhone and Mac, even while the Mac sleeps. |
+| [Today's Sales](sales.json) | Today's sales across Stripe, Paddle, Polar, Gumroad and Dodo Payments, beside the notch, with an alert for each new sale. Use one currency everywhere; days run on UTC. |
 
 ### Numbers
 

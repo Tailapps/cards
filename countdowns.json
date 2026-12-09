@@ -257,20 +257,14 @@
                 "on_submit": "add"
               },
               {
-                "row": [
-                  {
-                    "field": "When",
-                    "type": "date",
-                    "bind": "$draft_at"
-                  },
-                  {
-                    "field": "Colour",
-                    "type": "color",
-                    "bind": "$draft_hue"
-                  }
-                ],
-                "gap": "s",
-                "align": "end"
+                "field": "When",
+                "type": "date",
+                "bind": "$draft_at"
+              },
+              {
+                "field": "Colour",
+                "type": "color",
+                "bind": "$draft_hue"
               },
               {
                 "button": "Add",

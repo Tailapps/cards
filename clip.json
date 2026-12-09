@@ -98,7 +98,7 @@
             "when": "$clips"
           },
           {
-            "text": "Clips stay on this device for a day unless you share or upload them. Uploads go straight to your bucket: choose it in ⋯ › Settings.",
+            "text": "Clips stay on this device for a day unless you share or upload them. Uploads go straight to your bucket: choose it in the card's Settings.",
             "size": "s",
             "emphasis": "subtle",
             "when": "$clips | count | map:{0:true, else:false}"

@@ -2,7 +2,7 @@
   "schema": "tailapps/v0",
   "app": "keep-awake",
   "name": "Keep Awake",
-  "description": "Keep this Mac (or the iPhone's screen) awake for a while or until you stop, with no script. The Mac lets go by itself when the time is up or TailApps quits.",
+  "description": "Keep this Mac (or the iPhone's screen) awake for a while or until you stop, with no script. The Mac lets go by itself when the time is up, and picks it up again if TailApps restarts.",
   "icon": "cup.and.saucer",
   "version": 1,
   "permissions": ["power.control"],
@@ -50,7 +50,7 @@
                 "column": [
                   { "text": "$mode | map:{off:'Sleeps as usual', else:'Staying awake'}", "emphasis": "strong" },
                   { "timer": "$until", "mode": "until", "size": "s", "when": "$mode | map:{timed:true, else:false}", "on_end": "ended" },
-                  { "text": "Until you stop it or TailApps quits", "size": "s", "emphasis": "subtle", "when": "$mode | map:{on:true, else:false}" }
+                  { "text": "Until you stop it", "size": "s", "emphasis": "subtle", "when": "$mode | map:{on:true, else:false}" }
                 ],
                 "gap": "xs"
               }

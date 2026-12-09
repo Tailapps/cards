@@ -1,0 +1,68 @@
+{
+  "schema": "tailapps/v0",
+  "app": "cutout",
+  "name": "Remove Background",
+  "description": "Drop a photo on it (or on the notch) and it lifts out the person, pet or product onto a transparent background, on this device. Drag the cut-out into any app, copy it or share it.",
+  "icon": "person.crop.rectangle",
+  "version": 1,
+  "permissions": ["clipboard.write", "share"],
+  "state": {
+    "cut": { "type": "any", "default": null },
+    "from": { "type": "text", "default": "" }
+  },
+  "actions": {
+    "cut": {
+      "steps": [
+        { "image.cutout": "$args.files.0.path", "as": "out" },
+        { "set": { "cut": "$out", "from": "$args.files.0.name" } }
+      ]
+    },
+    "copy": {
+      "steps": [
+        { "clipboard.write": { "image": "$cut.path" } },
+        { "toast": "Copied" }
+      ]
+    },
+    "share": {
+      "steps": [{ "share": { "file": "$cut.path" } }]
+    },
+    "clear": {
+      "steps": [{ "set": { "cut": null, "from": "" } }]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          { "drop": "Drop a photo", "accept": ["image"], "hint": "A person, pet or product in front of a background", "size": "s", "on": "cut", "disabled": "$running.cut" },
+          {
+            "image": "$cut.path",
+            "height": "l",
+            "fit": "fit",
+            "alt": "The cut-out",
+            "preview": true,
+            "drag": "$cut.path",
+            "when": "$cut"
+          },
+          { "text": "{$from}: drag the cut-out into any app", "size": "s", "emphasis": "subtle", "lines": 1, "when": "$cut", "platforms": ["macos"] },
+          {
+            "row": [
+              { "button": "Copy", "icon": "doc.on.doc", "on": "copy", "style": "secondary" },
+              { "button": "Share", "icon": "square.and.arrow.up", "on": "share", "style": "secondary" },
+              { "spacer": true },
+              { "button": "Clear", "on": "clear", "style": "plain" }
+            ],
+            "align": "center",
+            "when": "$cut"
+          }
+        ],
+        "gap": "m"
+      }
+    }
+  ],
+  "views": {
+    "menubar": { "icon": "person.crop.rectangle", "card": "main" },
+    "notch": { "icon": "person.crop.rectangle", "card": "main" }
+  }
+}

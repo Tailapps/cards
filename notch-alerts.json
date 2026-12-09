@@ -1,0 +1,216 @@
+{
+  "schema": "tailapps/v0",
+  "app": "notch-alerts",
+  "name": "Notch Alerts",
+  "description": "Alerts out of the notch when the sound output changes or mutes, the charger goes in or out, Low Power Mode turns on, headphones connect, or the network drops.",
+  "icon": "bell.badge",
+  "version": 1,
+  "permissions": ["audio.read", "power.read", "bluetooth.read", "network.read", "notify"],
+  "settings": {
+    "plug": { "type": "toggle", "label": "Charger in or out", "default": true },
+    "phones": { "type": "toggle", "label": "Headphones connect or disconnect", "default": true },
+    "output": { "type": "toggle", "label": "Sound moves to another speaker", "default": true },
+    "mute": { "type": "toggle", "label": "Sound turned off or on", "default": true },
+    "low": { "type": "toggle", "label": "Low Power Mode on or off", "default": true },
+    "net": { "type": "toggle", "label": "Network lost or back", "default": true }
+  },
+  "sources": {
+    "out": { "system": "audio", "on_change": { "action": "output", "watch": "$out.output.name" } },
+    "mute": { "system": "audio", "on_change": { "action": "muted", "watch": "$mute.muted" } },
+    "power": { "system": "power", "on_change": { "action": "plugged", "watch": "$power.on_ac" } },
+    "saver": { "system": "power", "on_change": { "action": "saver", "watch": "$saver.low_power" } },
+    "bt": {
+      "system": "bluetooth",
+      "every": 15,
+      "on_change": { "action": "phones", "watch": "$bt.devices | where:{connected:true, kind:'headphones'} | pluck:'name' | join:', '" }
+    },
+    "net": { "system": "network", "on_change": { "action": "online", "watch": "$net.online" } }
+  },
+  "actions": {
+    "output": {
+      "steps": [
+        {
+          "if": "$args.previous | map:{null:false, else:true}",
+          "then": [
+            {
+              "if": "$settings.output",
+              "then": [{ "notch": { "title": "Sound output", "body": "$args.value | default:'None'", "icon": "hifispeaker", "seconds": 3 } }]
+            }
+          ]
+        }
+      ]
+    },
+    "muted": {
+      "steps": [
+        {
+          "if": "$args.previous | map:{null:false, else:true}",
+          "then": [
+            {
+              "if": "$settings.mute",
+              "then": [
+                {
+                  "if": "$args.value",
+                  "then": [{ "notch": { "title": "Sound off", "icon": "speaker.slash", "tone": "warn", "seconds": 2 } }],
+                  "else": [{ "notch": { "title": "Sound on", "body": "Volume {$mute.volume}%", "icon": "speaker.wave.2", "seconds": 2 } }]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "plugged": {
+      "steps": [
+        {
+          "if": "$args.previous | map:{null:false, else:true}",
+          "then": [
+            {
+              "if": "$settings.plug",
+              "then": [
+                {
+                  "if": "$args.value",
+                  "then": [{ "notch": { "title": "Charging", "body": "{$power.battery}%", "icon": "bolt.fill", "tone": "good", "seconds": 3 } }],
+                  "else": [{ "notch": { "title": "On battery", "body": "{$power.battery}%", "icon": "battery.75percent", "seconds": 3 } }]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "saver": {
+      "steps": [
+        {
+          "if": "$args.previous | map:{null:false, else:true}",
+          "then": [
+            {
+              "if": "$settings.low",
+              "then": [
+                {
+                  "if": "$args.value",
+                  "then": [{ "notch": { "title": "Low Power Mode on", "icon": "leaf.fill", "tone": "warn", "seconds": 3 } }],
+                  "else": [{ "notch": { "title": "Low Power Mode off", "icon": "leaf", "seconds": 3 } }]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "phones": {
+      "steps": [
+        {
+          "if": "$args.previous | map:{null:false, else:true}",
+          "then": [
+            {
+              "if": "$settings.phones",
+              "then": [
+                {
+                  "if": "$args.value",
+                  "then": [
+                    {
+                      "notch": {
+                        "title": "{$args.value} connected",
+                        "body": "Battery {$bt.devices | where:{connected:true, kind:'headphones'} | pick:0 | pick:'battery' | default:'unknown'}{$bt.devices | where:{connected:true, kind:'headphones'} | pick:0 | pick:'battery' | map:{null:'', else:'%'}}",
+                        "icon": "headphones",
+                        "tone": "good",
+                        "seconds": 4
+                      }
+                    }
+                  ],
+                  "else": [{ "notch": { "title": "Headphones disconnected", "icon": "headphones", "seconds": 3 } }]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "online": {
+      "steps": [
+        {
+          "if": "$args.previous | map:{null:false, else:true}",
+          "then": [
+            {
+              "if": "$settings.net",
+              "then": [
+                {
+                  "if": "$args.value",
+                  "then": [{ "notch": { "title": "Back online", "icon": "wifi", "tone": "good", "seconds": 3 } }],
+                  "else": [{ "notch": { "title": "Offline", "body": "The network dropped", "icon": "wifi.slash", "tone": "bad", "seconds": 6 } }]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "test": {
+      "steps": [{ "notch": { "title": "Notch Alerts", "body": "Alerts will look like this", "icon": "bell.badge", "seconds": 4 } }]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "layout": {
+        "column": [
+          {
+            "row": [
+              { "text": "Notch Alerts", "emphasis": "strong" },
+              { "spacer": true },
+              { "button": "Show a test alert", "icon": "bell", "icon_only": true, "on": "test", "style": "secondary" }
+            ],
+            "align": "center"
+          },
+          {
+            "column": [
+              {
+                "row": [
+                  { "icon": "bolt.fill", "tone": "$power.on_ac | map:{true:'good', else:'neutral'}" },
+                  { "text": "Power" },
+                  { "spacer": true },
+                  { "text": "{$power.battery | default:'–'}{$power.battery | map:{null:'', else:'%'}} · {$power.on_ac | map:{true:'Charger', else:'Battery'}}", "emphasis": "subtle" }
+                ],
+                "align": "center"
+              },
+              {
+                "row": [
+                  { "icon": "headphones" },
+                  { "text": "Headphones" },
+                  { "spacer": true },
+                  { "text": "$bt.devices | where:{connected:true, kind:'headphones'} | pluck:'name' | join:', ' | default:'None'", "emphasis": "subtle", "lines": 1 }
+                ],
+                "align": "center"
+              },
+              {
+                "row": [
+                  { "icon": "$mute.muted | map:{true:'speaker.slash', else:'hifispeaker'}" },
+                  { "text": "Sound" },
+                  { "spacer": true },
+                  { "text": "{$out.output.name | default:'–'}{$mute.muted | map:{true:' · off', else:''}}", "emphasis": "subtle", "lines": 1 }
+                ],
+                "align": "center"
+              },
+              {
+                "row": [
+                  { "icon": "$net.online | map:{false:'wifi.slash', else:'wifi'}", "tone": "$net.online | map:{false:'bad', else:'neutral'}" },
+                  { "text": "Network" },
+                  { "spacer": true },
+                  { "text": "$net.online | map:{true:'Online', false:'Offline', else:'–'}", "emphasis": "subtle" }
+                ],
+                "align": "center"
+              }
+            ],
+            "style": "inset"
+          },
+          { "text": "Pick which alerts to show in Settings.", "size": "s", "emphasis": "subtle" }
+        ],
+        "gap": "s"
+      }
+    }
+  ],
+  "views": {
+    "menubar": { "icon": "bell.badge", "card": "main" }
+  },
+  "style": { "accent": "#2b6cb0", "density": "compact" }
+}

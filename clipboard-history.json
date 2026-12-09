@@ -8,24 +8,25 @@
   "sync": "never",
   "permissions": ["clipboard.read", "clipboard.write"],
   "settings": {
-    "paused": { "type": "toggle", "label": "Pause (don't keep new copies)", "default": false, "platforms": ["macos"] }
+    "paused": { "type": "toggle", "label": "Pause (don't keep new copies)", "default": false, "platforms": ["macos"] },
+    "ignored": { "type": "apps", "label": "Don't keep copies from", "platforms": ["macos"] },
+    "days": { "type": "number", "label": "Keep copies for (days)", "default": 30, "min": 1, "max": 365 }
   },
   "sources": {
-    "clip": { "clipboard": ["text", "image"], "on_change": { "action": "keep", "watch": "$clip.change" }, "platforms": ["macos"] }
+    "clip": { "clipboard": ["text", "image"], "on_change": { "action": "keep", "watch": "$clip.change" }, "platforms": ["macos"],
+              "when": "$settings.paused | map:{true:false, else:true}", "ignore": "$settings.ignored" }
   },
   "state": {
-    "history": { "type": "list", "default": [] }
+    "history": { "type": "list", "default": [], "keep_days": "$settings.days" }
   },
   "actions": {
     "keep": {
       "steps": [
-        { "if": "$settings.paused | map:{true:false, else:true}", "then": [
-          { "if": "$clip.kind | map:{text:true, image:true, else:false}", "then": [
-            { "if": "$clip.kind | map:{text:true, else:false}", "then": [
-              { "remove": { "history": { "match": { "text": "$clip.text" } } } }
-            ] },
-            { "push": { "history": { "id": "{$clip.at}-{$clip.change}", "kind": "$clip.kind", "text": "$clip.text", "image": "$clip.image", "from": "$clip.from", "at": "$clip.at" } }, "max": 50 }
-          ] }
+        { "if": "$clip.kind | map:{text:true, image:true, else:false}", "then": [
+          { "if": "$clip.kind | map:{text:true, else:false}", "then": [
+            { "remove": { "history": { "match": { "text": "$clip.text" } } } }
+          ] },
+          { "push": { "history": { "id": "{$clip.at}-{$clip.change}", "kind": "$clip.kind", "text": "$clip.text", "image": "$clip.image", "from": "$clip.from", "from_id": "$clip.from_id", "at": "$clip.at" } }, "max": 50 }
         ] }
       ]
     },
@@ -82,8 +83,10 @@
         { "text": "Copy something, then tap Paste to keep it here.", "emphasis": "subtle", "when": "$history | count | map:{0:true, else:false}", "platforms": ["ios"] },
         { "list": "$history", "limit": 20, "item": {
           "row": [
+            { "icon": "$item.from_id", "app": true, "size": "s", "when": "$item.from_id", "platforms": ["macos"] },
             { "column": [
-              { "text": "$item.text", "lines": 3, "size": "s", "when": "$item.kind | map:{text:true, else:false}" },
+              { "text": "$item.text | mask", "lines": 1, "size": "s", "when": "$item.text | sensitive" },
+              { "text": "$item.text", "lines": 3, "size": "s", "when": "$item.text | sensitive | map:{false:true, else:false}" },
               { "image": "$item.image", "height": "m", "alt": "Copied picture", "preview": true, "when": "$item.kind | map:{image:true, else:false}" },
               { "text": "{$item.from | default:'Copied'} · {$item.at | ago}", "size": "xs", "emphasis": "subtle" }
             ], "gap": "xs", "grow": true },

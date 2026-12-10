@@ -59,6 +59,7 @@ Other ways to install it are in the [docs](https://tailapps.com/docs/skills). Th
 | [File Tray](tray.json) | A shelf for files: drop them on it, then drag one or all of them out to Finder or any app on your Mac, or share them from your iPhone. Files stay a day. |
 | [Weather](weather.json) | The weather where you are, or in a place you type: now, today's high and low, the chance of rain and the next 24 hours, beside the notch and on your iPhone. From Open-Meteo, no account or key. |
 | [Folder Tidy](folder-tidy.json) | Lists a folder you choose, moves files out one at a time or all at once (a job you can stop, with a note when done), and puts a word in front of every name. Mac only. Never deletes. |
+| [Webhooks](webhooks.json) | The latest things your automations send, on your Mac and iPhone. Get a push URL in the card's settings and post JSON to it from Zapier, Make, n8n or a script; paste an automation's webhook URL and a button starts it. Push URLs need a TailApps sign-in on a Mac and a paid plan. How to: [Use TailApps with Zapier, Make and n8n](https://tailapps.com/docs/automations). |
 
 ### Capture and media
 

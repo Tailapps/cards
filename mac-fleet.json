@@ -3,7 +3,7 @@
   "app": "mac-fleet",
   "name": "Mac Fleet",
   "description": "CPU, GPU, memory and disk for each of your Macs that's on, on your Macs and iPhone, with no server or script. Add it on each Mac, with Sync to My Devices on.",
-  "icon": "desktopcomputer",
+  "icon": "server.rack",
   "version": 1,
   "min_core": "2026-12-17",
   "permissions": [
@@ -470,7 +470,7 @@
   ],
   "views": {
     "menubar": {
-      "icon": "desktopcomputer",
+      "icon": "server.rack",
       "label": "{$macs | pluck:'cpu' | max | percent:0}",
       "label_tone": "$macs | pluck:'cpu' | max | tone:{good:'<0.7', warn:'<0.9', else:'bad'}",
       "card": "main",

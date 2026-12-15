@@ -3,7 +3,7 @@
   "app": "feed-brief",
   "name": "Feed Brief",
   "description": "What a site has covered lately, in a few lines from your device's own AI model, then its topics and headlines. Nothing leaves the device. Needs Apple Intelligence.",
-  "icon": "newspaper",
+  "icon": "sparkles",
   "version": 1,
   "min_core": "2026-12-17",
   "permissions": [
@@ -187,7 +187,7 @@
   ],
   "views": {
     "menubar": {
-      "icon": "newspaper",
+      "icon": "sparkles",
       "label": "$items | pick:'0.title' | truncate:24",
       "card": "main",
       "in_menu": "card"

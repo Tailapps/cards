@@ -3,7 +3,7 @@
   "app": "click-wheel",
   "name": "Click Wheel",
   "description": "What Music or Spotify plays on your Mac, over a click wheel: its edges skip and jump 15 s, its middle plays or pauses. Your iPhone controls it too, with Sync on.",
-  "icon": "music.note",
+  "icon": "record.circle",
   "version": 1,
   "min_core": "2026-12-17",
   "permissions": [
@@ -601,7 +601,7 @@
   ],
   "views": {
     "menubar": {
-      "icon": "music.note",
+      "icon": "record.circle",
       "card": "main",
       "in_menu": "card",
       "label": "$track.title | default:''",

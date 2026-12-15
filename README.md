@@ -34,6 +34,8 @@ Other ways to install it are in the [docs](https://tailapps.com/docs/skills). Th
 | [Habit](habits.json) | One habit: tick it off each time, see the last 13 weeks, and how long it's been. To share one history between your Mac and iPhone, turn on "Share ticks" in its settings and Sync to My Devices on both. |
 | [Planner](planner.json) | A calendar you keep yourself: day, week, month, year and agenda views, tap a day or an hour to add an event, tap an event to delete it. On the Mac and iPhone. |
 | [My Day](my-day.json) | Today's events with a Join button for meeting links, a countdown to the next one in the menu bar, a heads-up two minutes before each, and your open reminders to tick off or add to. |
+| [Reminders Board](reminders-board.json) | Every open reminder on one board: a tile per list, then all by due date, overdue first, in each list's colour. Tick, add, open a link in the notes. Mac and iPhone. |
+| [Notion Daily Note](notion-daily-note.json) | Today's page from your Notion daily notes: text, headings and to-dos to tick off. Your Mac reads Notion and keeps your iPhone in step (Sync to My Devices on both). |
 | [Expenses](expenses.json) | Jot down what you spend and see the total, what's still to pay, the five biggest and a split by category. On the Mac and iPhone. |
 | [Plants](plants.json) | When each plant was last watered. Tap one for its own screen, with Watered and Delete. Plants and History are tabs along the bottom on the iPhone and in the Mac's pop-out. |
 | [World Clock](world-clock.json) | Your cities' times, days and working hours, who's there and how to say hello. Reorder them, slide a day ahead or back to plan a call. Same cities on all your devices. |
@@ -75,6 +77,7 @@ Other ways to install it are in the [docs](https://tailapps.com/docs/skills). Th
 | [Dictate](dictate.json) | Hold a shortcut on the Mac (or tap Record on the iPhone), speak, let go: your words become text on your clipboard. Turn on Share and Sync to My Devices to see them on your other devices. |
 | [Transcribe a File](transcribe-file.json) | Drop a voice memo or any audio file (on iPhone, tap to choose one) and get its text, made on this device. Copy it with one click. |
 | [Now Playing](now-playing.json) | What Music or Spotify is playing on your Mac, with the cover, live progress and play, pause and skip. Your iPhone shows and controls it too: turn on Sync to My Devices on both. Needs TailApps with the `media` source. |
+| [Click Wheel](click-wheel.json) | What Music or Spotify plays on your Mac, over a click wheel: its edges skip and jump 15 s, its middle plays or pauses. Your iPhone controls it too, with Sync on. |
 | [Soundboard](soundboard.json) | Nine pads that play sounds on your Mac, macOS's own or files from a folder you pick, plus a line for the Mac to say out loud. Tap them on your iPhone and the Mac plays them. |
 | [Looks](looks.json) | Save wallpapers as named looks, like Focus or Evening, and switch every screen of your Mac to one in a click, from the Mac or your iPhone. |
 | [Timelapse](timelapse.json) | A screenshot of your Mac every few seconds into a folder, then a video with ffmpeg. Start and stop it from your iPhone too. Needs ffmpeg (`brew install ffmpeg`). |
@@ -118,6 +121,7 @@ Other ways to install it are in the [docs](https://tailapps.com/docs/skills). Th
 | Card | What it does |
 | --- | --- |
 | [System Monitor](system-monitor.json) | CPU, GPU, memory and disk for this Mac, as gauges and a breakdown that update every 10 seconds. Mac only, with no script. |
+| [Mac Fleet](mac-fleet.json) | CPU, GPU, memory and disk for each of your Macs that's on, on your Macs and iPhone, with no server or script. Add it on each Mac, with Sync to My Devices on. |
 | [Busy Processes](processes.json) | The eight busiest processes on this Mac by CPU, with memory, and Quit for your own. Mac only. |
 | [System Controls](system-controls.json) | Sound, microphone, Wi-Fi, Bluetooth, network and power with a native control for every change, using the built-in system controls (no scripts). Mac only. |
 | [Device Status](device-status.json) | This device's battery, connection and basics at a glance, on the Mac and iPhone alike, with no script. |
@@ -155,6 +159,7 @@ Revenue, audience and market numbers in your menu bar and on your Dashboard, cal
 | [Exchange Rate](exchange-rate.json) | One rate you watch, like USD to EUR, from the European Central Bank. No key; Mac and iPhone. |
 | [Crypto Price](crypto-price.json) | A coin's price, 24-hour change and a 7-day line from CoinGecko. No key; Mac and iPhone. |
 | [RSS Headlines](rss.json) | The latest headlines from any RSS, Atom or JSON feed; click one to read it. Mac and iPhone. |
+| [Feed Brief](feed-brief.json) | What a site has covered lately, in a few lines from your device's own AI model, then its topics and headlines. Nothing leaves the device. Needs Apple Intelligence. |
 | [Any API](any-api.json) | Values from any JSON web address: name each one and give its path, like data.0.mrr. Mac and iPhone. |
 
 ## License

@@ -1,0 +1,336 @@
+{
+  "schema": "tailapps/v0",
+  "app": "reminders-board",
+  "name": "Reminders Board",
+  "short_name": "Reminders",
+  "description": "Every open reminder on one board: a tile per list, then all by due date, overdue first, in each list's colour. Tick, add, open a link in the notes. Mac and iPhone.",
+  "icon": "checklist",
+  "version": 1,
+  "min_core": "2026-12-17",
+  "permissions": [
+    "reminders.read",
+    "reminders.write",
+    "open:url"
+  ],
+  "settings": {
+    "list": {
+      "type": "reminders.lists",
+      "label": "New reminders go to"
+    }
+  },
+  "state": {
+    "open": {
+      "type": "list",
+      "default": []
+    },
+    "board": {
+      "type": "list",
+      "default": []
+    },
+    "next": {
+      "type": "list",
+      "default": []
+    },
+    "only": {
+      "type": "text",
+      "default": ""
+    },
+    "draft": {
+      "type": "text",
+      "default": ""
+    }
+  },
+  "sources": {
+    "open": {
+      "reminders": {
+        "done": false
+      },
+      "on_change": "build"
+    }
+  },
+  "actions": {
+    "build": {
+      "steps": [
+        {
+          "set": {
+            "next": []
+          }
+        },
+        {
+          "each": "$open",
+          "max": 500,
+          "do": [
+            {
+              "if": "$item.due | hour | map:{0:true, else:false}",
+              "then": [
+                {
+                  "push": {
+                    "next": {
+                      "id": "$item.id",
+                      "title": "$item.title",
+                      "due": "$item.due",
+                      "notes": "$item.notes",
+                      "list": "$item.list",
+                      "done": "$item.done",
+                      "late_at": "$item.due | add:86399"
+                    }
+                  },
+                  "at": "end"
+                }
+              ],
+              "else": [
+                {
+                  "push": {
+                    "next": {
+                      "id": "$item.id",
+                      "title": "$item.title",
+                      "due": "$item.due",
+                      "notes": "$item.notes",
+                      "list": "$item.list",
+                      "done": "$item.done",
+                      "late_at": "$item.due"
+                    }
+                  },
+                  "at": "end"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "set": {
+            "board": "$next",
+            "next": []
+          }
+        }
+      ]
+    },
+    "tick": {
+      "args": {
+        "id": "text"
+      },
+      "steps": [
+        {
+          "reminders.done": {
+            "id": "$args.id",
+            "done": "$args.value"
+          }
+        }
+      ]
+    },
+    "add": {
+      "steps": [
+        {
+          "if": "$draft",
+          "then": [
+            {
+              "if": "$only",
+              "then": [
+                {
+                  "reminders.add": {
+                    "title": "$draft",
+                    "list": "$only"
+                  }
+                }
+              ],
+              "else": [
+                {
+                  "reminders.add": {
+                    "title": "$draft",
+                    "list": "$settings.list"
+                  }
+                }
+              ]
+            },
+            {
+              "set": {
+                "draft": ""
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "pick": {
+      "args": {
+        "name": "text"
+      },
+      "steps": [
+        {
+          "set": {
+            "only": "$args.name"
+          }
+        }
+      ]
+    },
+    "all": {
+      "steps": [
+        {
+          "set": {
+            "only": ""
+          }
+        }
+      ]
+    },
+    "open_link": {
+      "args": {
+        "url": "text"
+      },
+      "steps": [
+        {
+          "open": "$args.url"
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "style": {
+        "fill": "blue",
+        "shade": "pale"
+      },
+      "layout": {
+        "column": [
+          {
+            "list": "$open | pluck:'list' | unique",
+            "columns": {
+              "default": 3,
+              "narrow": 2
+            },
+            "item": {
+              "button": "{$item} · {$open | where:'list':$item | count}",
+              "style": "tile",
+              "hue": "$item | hue",
+              "on": "pick",
+              "args": {
+                "name": "$item"
+              }
+            }
+          },
+          {
+            "field": "",
+            "type": "text",
+            "bind": "$draft",
+            "placeholder": "Add a reminder…",
+            "on_submit": "add"
+          },
+          {
+            "column": [
+              {
+                "list": "$board | sort:'due'",
+                "limit": 30,
+                "empty": "Nothing left to do.",
+                "group": "$item.late_at | times:-1 | add:$now | tone:{bad:'>0', warn:'>-86400', else:'neutral'} | map:{bad:'Overdue', warn:'Due soon', neutral:'Later'}",
+                "item": {
+                  "cell": "$item.title",
+                  "subtitle": "{$item.list}{$item.due | map:{null:'', else:' · '}}{$item.due | date:'short' | default:''}",
+                  "check": "$item.done",
+                  "on_check": "tick",
+                  "args": {
+                    "id": "$item.id"
+                  },
+                  "check_hue": "$item.list | hue",
+                  "trailing": {
+                    "row": [
+                      {
+                        "badge": "Overdue",
+                        "tone": "bad",
+                        "when": "$item.late_at | times:-1 | add:$now | tone:{bad:'>0', warn:'>-86400', else:'neutral'} | map:{bad:true, else:false}"
+                      },
+                      {
+                        "button": "Open link",
+                        "icon": "link",
+                        "icon_only": true,
+                        "style": "plain",
+                        "on": "open_link",
+                        "args": {
+                          "url": "$item.notes | matches:'https?://[A-Za-z0-9./?=&%#_~:+@!-]+' | pick:0 | pick:'text'"
+                        },
+                        "when": "$item.notes | matches:'https?://[A-Za-z0-9./?=&%#_~:+@!-]+' | pick:0 | pick:'text'"
+                      }
+                    ],
+                    "gap": "xs"
+                  }
+                }
+              }
+            ],
+            "style": "inset",
+            "when": "$only | default:'none' | map:{none:true, else:false}"
+          },
+          {
+            "column": [
+              {
+                "row": [
+                  {
+                    "text": "$only",
+                    "emphasis": "strong",
+                    "grow": true
+                  },
+                  {
+                    "button": "Show all",
+                    "on": "all",
+                    "style": "plain"
+                  }
+                ],
+                "align": "center"
+              },
+              {
+                "list": "$board | where:'list':$only | sort:'due'",
+                "limit": 30,
+                "empty": "Nothing left in this list.",
+                "group": "$item.late_at | times:-1 | add:$now | tone:{bad:'>0', warn:'>-86400', else:'neutral'} | map:{bad:'Overdue', warn:'Due soon', neutral:'Later'}",
+                "item": {
+                  "cell": "$item.title",
+                  "subtitle": "{$item.list}{$item.due | map:{null:'', else:' · '}}{$item.due | date:'short' | default:''}",
+                  "check": "$item.done",
+                  "on_check": "tick",
+                  "args": {
+                    "id": "$item.id"
+                  },
+                  "check_hue": "$item.list | hue",
+                  "trailing": {
+                    "row": [
+                      {
+                        "badge": "Overdue",
+                        "tone": "bad",
+                        "when": "$item.late_at | times:-1 | add:$now | tone:{bad:'>0', warn:'>-86400', else:'neutral'} | map:{bad:true, else:false}"
+                      },
+                      {
+                        "button": "Open link",
+                        "icon": "link",
+                        "icon_only": true,
+                        "style": "plain",
+                        "on": "open_link",
+                        "args": {
+                          "url": "$item.notes | matches:'https?://[A-Za-z0-9./?=&%#_~:+@!-]+' | pick:0 | pick:'text'"
+                        },
+                        "when": "$item.notes | matches:'https?://[A-Za-z0-9./?=&%#_~:+@!-]+' | pick:0 | pick:'text'"
+                      }
+                    ],
+                    "gap": "xs"
+                  }
+                }
+              }
+            ],
+            "style": "inset",
+            "when": "$only"
+          }
+        ],
+        "gap": "m"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "checklist",
+      "label": "{$open | count} open",
+      "card": "main",
+      "in_menu": "card"
+    },
+    "floating": {
+      "card": "main",
+      "width": "default"
+    }
+  }
+}

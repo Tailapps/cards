@@ -1,0 +1,200 @@
+{
+  "schema": "tailapps/v0",
+  "app": "feed-brief",
+  "name": "Feed Brief",
+  "description": "What a site has covered lately, in a few lines from your device's own AI model, then its topics and headlines. Nothing leaves the device. Needs Apple Intelligence.",
+  "icon": "sparkles",
+  "version": 1,
+  "min_core": "2026-12-17",
+  "permissions": [
+    "net:$settings.feed",
+    "open:url",
+    "ai.generate"
+  ],
+  "settings": {
+    "feed": {
+      "type": "url",
+      "label": "Feed address (RSS, Atom or JSON Feed)",
+      "required": true
+    },
+    "title": {
+      "type": "text",
+      "label": "Name to show",
+      "default": "The latest"
+    }
+  },
+  "state": {
+    "items": {
+      "type": "list",
+      "default": []
+    },
+    "brief": {
+      "type": "object",
+      "default": {}
+    },
+    "brief_at": {
+      "type": "number",
+      "default": 0
+    }
+  },
+  "sources": {
+    "items": {
+      "fetch": "$settings.feed",
+      "parse": "feed",
+      "every": 1800,
+      "on": "open",
+      "on_change": {
+        "action": "summarise",
+        "watch": "{$items.0.id}{$items.0.link}{$items.0.title}"
+      }
+    }
+  },
+  "actions": {
+    "summarise": {
+      "steps": [
+        {
+          "if": "$items",
+          "then": [
+            {
+              "ai.generate": {
+                "prompt": "Here are the latest headlines from one website, newest first:\n\n{$items | limit:15 | pluck:'title' | join:'\n'}\n\nIn two or three plain sentences, say what the site has been covering lately. Don't list every headline. Then give up to four short topic names, two words at most each.",
+                "shape": {
+                  "summary": "text",
+                  "topics": [
+                    "text"
+                  ]
+                }
+              },
+              "as": "out"
+            },
+            {
+              "set": {
+                "brief": "$out",
+                "brief_at": "$now"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "read": {
+      "args": {
+        "url": "text"
+      },
+      "steps": [
+        {
+          "open": "$args.url"
+        }
+      ]
+    },
+    "refresh": {
+      "steps": [
+        {
+          "refresh": "items"
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "style": {
+        "fill": "orange",
+        "shade": "pale",
+        "font": "serif"
+      },
+      "layout": {
+        "column": [
+          {
+            "text": "$settings.title",
+            "size": "s",
+            "emphasis": "subtle"
+          },
+          {
+            "text": "$brief.summary",
+            "size": "l",
+            "when": "$brief.summary"
+          },
+          {
+            "badge": "Reading the headlines…",
+            "busy": true,
+            "tone": "accent",
+            "when": "$running.summarise"
+          },
+          {
+            "text": "The brief needs Apple Intelligence on this device. The headlines are below.",
+            "size": "s",
+            "emphasis": "subtle",
+            "when": "$brief.summary | default:'none' | map:{none:true, else:false}"
+          },
+          {
+            "list": "$brief.topics",
+            "columns": "auto:s",
+            "item": {
+              "badge": "$item",
+              "hue": "$item | hue"
+            },
+            "when": "$brief.topics"
+          },
+          {
+            "divider": true
+          },
+          {
+            "list": "$items",
+            "limit": 6,
+            "empty": "No headlines yet",
+            "item": {
+              "cell": "$item.title",
+              "subtitle": "$item.date | ago",
+              "on": "read",
+              "args": {
+                "url": "$item.link"
+              }
+            }
+          }
+        ],
+        "gap": "s"
+      },
+      "footer": {
+        "row": [
+          {
+            "text": "Brief {$brief_at | ago}",
+            "size": "s",
+            "emphasis": "subtle",
+            "when": "$brief_at"
+          },
+          {
+            "spacer": true
+          },
+          {
+            "button": "Write again",
+            "icon": "sparkles",
+            "on": "summarise",
+            "style": "plain",
+            "disabled": "$running.summarise"
+          },
+          {
+            "button": "Refresh",
+            "icon": "arrow.clockwise",
+            "icon_only": true,
+            "on": "refresh",
+            "style": "plain"
+          }
+        ],
+        "align": "center"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "sparkles",
+      "label": "$items | pick:'0.title' | truncate:24",
+      "card": "main",
+      "in_menu": "card"
+    },
+    "floating": {
+      "card": "main",
+      "width": "default"
+    }
+  }
+}

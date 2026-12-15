@@ -1,0 +1,484 @@
+{
+  "schema": "tailapps/v0",
+  "app": "mac-fleet",
+  "name": "Mac Fleet",
+  "description": "CPU, GPU, memory and disk for each of your Macs that's on, on your Macs and iPhone, with no server or script. Add it on each Mac, with Sync to My Devices on.",
+  "icon": "server.rack",
+  "version": 1,
+  "min_core": "2026-12-17",
+  "permissions": [
+    "usage.read",
+    "inbox:report",
+    "inbox:ask",
+    "send:report",
+    "send:ask"
+  ],
+  "state": {
+    "macs": {
+      "type": "list",
+      "default": []
+    }
+  },
+  "sources": {
+    "stats": {
+      "system": "usage",
+      "every": 30,
+      "platforms": [
+        "macos"
+      ],
+      "on_change": {
+        "action": "share",
+        "watch": "{$now | times:0.00167 | round} {$stats.cpu | times:10 | round} {$stats.gpu | times:10 | round} {$stats.memory.share | times:10 | round} {$stats.disk.free_share | times:50 | round}"
+      }
+    },
+    "me": {
+      "system": "device"
+    },
+    "report": {
+      "inbox": "report",
+      "on_receive": "keep"
+    },
+    "ask": {
+      "inbox": "ask",
+      "on_receive": "answer",
+      "platforms": [
+        "macos"
+      ]
+    }
+  },
+  "actions": {
+    "share": {
+      "steps": [
+        {
+          "each": "$macs",
+          "do": [
+            {
+              "if": "$item.at | times:-1 | add:$now | tone:{bad:'>3600', else:'good'} | map:{bad:true, else:false}",
+              "then": [
+                {
+                  "remove": {
+                    "macs": {
+                      "match": {
+                        "id": "$item.id"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "remove": {
+            "macs": {
+              "match": {
+                "id": "self"
+              }
+            }
+          }
+        },
+        {
+          "push": {
+            "macs": {
+              "id": "self",
+              "name": "$me.name",
+              "cpu": "$stats.cpu",
+              "gpu": "$stats.gpu",
+              "memory": "$stats.memory.share",
+              "disk_free": "$stats.disk.free",
+              "disk_share": "$stats.disk.free_share",
+              "at": "$now"
+            }
+          }
+        },
+        {
+          "send": {
+            "report": {
+              "cpu": "$stats.cpu",
+              "gpu": "$stats.gpu",
+              "memory": "$stats.memory.share",
+              "disk_free": "$stats.disk.free",
+              "disk_share": "$stats.disk.free_share",
+              "at": "$now"
+            }
+          }
+        }
+      ]
+    },
+    "keep": {
+      "steps": [
+        {
+          "if": "$args.event.at",
+          "then": [
+            {
+              "each": "$macs",
+              "do": [
+                {
+                  "if": "$item.at | times:-1 | add:$now | tone:{bad:'>3600', else:'good'} | map:{bad:true, else:false}",
+                  "then": [
+                    {
+                      "remove": {
+                        "macs": {
+                          "match": {
+                            "id": "$item.id"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "remove": {
+                "macs": {
+                  "match": {
+                    "id": "$args.from_id"
+                  }
+                }
+              }
+            },
+            {
+              "push": {
+                "macs": {
+                  "id": "$args.from_id",
+                  "name": "$args.from",
+                  "cpu": "$args.event.cpu",
+                  "gpu": "$args.event.gpu",
+                  "memory": "$args.event.memory",
+                  "disk_free": "$args.event.disk_free",
+                  "disk_share": "$args.event.disk_share",
+                  "at": "$args.event.at"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "answer": {
+      "steps": [
+        {
+          "refresh": "stats"
+        },
+        {
+          "each": "$macs",
+          "do": [
+            {
+              "if": "$item.at | times:-1 | add:$now | tone:{bad:'>3600', else:'good'} | map:{bad:true, else:false}",
+              "then": [
+                {
+                  "remove": {
+                    "macs": {
+                      "match": {
+                        "id": "$item.id"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "remove": {
+            "macs": {
+              "match": {
+                "id": "self"
+              }
+            }
+          }
+        },
+        {
+          "push": {
+            "macs": {
+              "id": "self",
+              "name": "$me.name",
+              "cpu": "$stats.cpu",
+              "gpu": "$stats.gpu",
+              "memory": "$stats.memory.share",
+              "disk_free": "$stats.disk.free",
+              "disk_share": "$stats.disk.free_share",
+              "at": "$now"
+            }
+          }
+        },
+        {
+          "send": {
+            "report": {
+              "cpu": "$stats.cpu",
+              "gpu": "$stats.gpu",
+              "memory": "$stats.memory.share",
+              "disk_free": "$stats.disk.free",
+              "disk_share": "$stats.disk.free_share",
+              "at": "$now"
+            }
+          },
+          "to": "$args.from_id"
+        }
+      ]
+    },
+    "refresh_here": {
+      "steps": [
+        {
+          "refresh": "stats"
+        },
+        {
+          "each": "$macs",
+          "do": [
+            {
+              "if": "$item.at | times:-1 | add:$now | tone:{bad:'>3600', else:'good'} | map:{bad:true, else:false}",
+              "then": [
+                {
+                  "remove": {
+                    "macs": {
+                      "match": {
+                        "id": "$item.id"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "remove": {
+            "macs": {
+              "match": {
+                "id": "self"
+              }
+            }
+          }
+        },
+        {
+          "push": {
+            "macs": {
+              "id": "self",
+              "name": "$me.name",
+              "cpu": "$stats.cpu",
+              "gpu": "$stats.gpu",
+              "memory": "$stats.memory.share",
+              "disk_free": "$stats.disk.free",
+              "disk_share": "$stats.disk.free_share",
+              "at": "$now"
+            }
+          }
+        },
+        {
+          "send": {
+            "report": {
+              "cpu": "$stats.cpu",
+              "gpu": "$stats.gpu",
+              "memory": "$stats.memory.share",
+              "disk_free": "$stats.disk.free",
+              "disk_share": "$stats.disk.free_share",
+              "at": "$now"
+            }
+          }
+        },
+        {
+          "send": {
+            "ask": {
+              "at": "$now"
+            }
+          }
+        }
+      ]
+    },
+    "forget": {
+      "steps": [
+        {
+          "remove": {
+            "macs": {
+              "match": {
+                "id": "$args.item.id"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ask_all": {
+      "steps": [
+        {
+          "send": {
+            "ask": {
+              "at": "$now"
+            }
+          }
+        },
+        {
+          "toast": "Asked your Macs"
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "style": {
+        "fill": "black",
+        "font": "mono"
+      },
+      "layout": {
+        "tabs": [
+          {
+            "label": "Load",
+            "icon": "cpu",
+            "children": [
+              {
+                "list": "$macs | sort:'name'",
+                "empty": "Add this card on each Mac and turn on Sync to My Devices.",
+                "swipe": {
+                  "trailing": [
+                    {
+                      "label": "Forget",
+                      "icon": "xmark",
+                      "on": "forget"
+                    }
+                  ]
+                },
+                "item": {
+                  "row": [
+                    {
+                      "icon": "desktopcomputer",
+                      "tone": "$item.at | times:-1 | add:$now | tone:{good:'<900', warn:'<2400', else:'bad'}"
+                    },
+                    {
+                      "column": [
+                        {
+                          "text": "$item.name",
+                          "emphasis": "strong",
+                          "lines": 1
+                        },
+                        {
+                          "text": "GPU {$item.gpu | percent:0} · {$item.at | ago}",
+                          "size": "xs",
+                          "emphasis": "subtle"
+                        }
+                      ],
+                      "gap": "xs",
+                      "grow": true
+                    },
+                    {
+                      "gauge": "$item.cpu",
+                      "label": "CPU",
+                      "size": "s",
+                      "tone": "$item.cpu | tone:{good:'<0.7', warn:'<0.9', else:'bad'}"
+                    },
+                    {
+                      "gauge": "$item.memory",
+                      "label": "Mem",
+                      "size": "s",
+                      "tone": "$item.memory | tone:{good:'<0.7', warn:'<0.9', else:'bad'}"
+                    }
+                  ],
+                  "align": "center",
+                  "gap": "s"
+                }
+              }
+            ]
+          },
+          {
+            "label": "Disk",
+            "icon": "internaldrive",
+            "children": [
+              {
+                "list": "$macs | sort:'name'",
+                "empty": "No Macs yet",
+                "swipe": {
+                  "trailing": [
+                    {
+                      "label": "Forget",
+                      "icon": "xmark",
+                      "on": "forget"
+                    }
+                  ]
+                },
+                "item": {
+                  "column": [
+                    {
+                      "row": [
+                        {
+                          "text": "$item.name",
+                          "emphasis": "strong",
+                          "lines": 1,
+                          "grow": true
+                        },
+                        {
+                          "text": "{$item.disk_free | bytes} free",
+                          "size": "s"
+                        }
+                      ],
+                      "align": "center"
+                    },
+                    {
+                      "progress": "$item.disk_share",
+                      "style": "segmented",
+                      "scale": [
+                        "red",
+                        "yellow",
+                        "green"
+                      ]
+                    }
+                  ],
+                  "gap": "xs"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "footer": {
+        "row": [
+          {
+            "text": "{$macs | count} Macs",
+            "size": "s",
+            "emphasis": "subtle"
+          },
+          {
+            "badge": "Peak CPU {$macs | pluck:'cpu' | max | percent:0}",
+            "tone": "$macs | pluck:'cpu' | max | tone:{good:'<0.7', warn:'<0.9', else:'bad'}",
+            "when": "$macs"
+          },
+          {
+            "spacer": true
+          },
+          {
+            "button": "Refresh",
+            "icon": "arrow.clockwise",
+            "on": "refresh_here",
+            "style": "plain",
+            "platforms": [
+              "macos"
+            ]
+          },
+          {
+            "button": "Ask my Macs",
+            "icon": "arrow.clockwise",
+            "on": "ask_all",
+            "style": "plain",
+            "platforms": [
+              "ios"
+            ]
+          }
+        ],
+        "align": "center"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "server.rack",
+      "label": "{$macs | pluck:'cpu' | max | percent:0}",
+      "label_tone": "$macs | pluck:'cpu' | max | tone:{good:'<0.7', warn:'<0.9', else:'bad'}",
+      "card": "main",
+      "in_menu": "card"
+    },
+    "floating": {
+      "card": "main",
+      "width": "default"
+    }
+  }
+}

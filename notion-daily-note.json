@@ -1,0 +1,592 @@
+{
+  "schema": "tailapps/v0",
+  "app": "notion-daily-note",
+  "name": "Notion Daily Note",
+  "short_name": "Daily Note",
+  "description": "Today's page from your Notion daily notes: text, headings and to-dos to tick off. Your Mac reads Notion and keeps your iPhone in step (Sync to My Devices on both).",
+  "icon": "note.text",
+  "version": 1,
+  "min_core": "2026-12-17",
+  "permissions": [
+    "net:api.notion.com",
+    "open:url",
+    "inbox:tick",
+    "send:tick"
+  ],
+  "settings": {
+    "key": {
+      "type": "connection",
+      "label": "Notion key (an integration with access to the notes)",
+      "kind": "bearer",
+      "required": true,
+      "test": "check",
+      "platforms": [
+        "macos"
+      ]
+    },
+    "source": {
+      "type": "text",
+      "label": "Daily notes data source ID",
+      "required": true,
+      "platforms": [
+        "macos"
+      ]
+    },
+    "date": {
+      "type": "text",
+      "label": "Date property of the daily notes",
+      "default": "Date",
+      "platforms": [
+        "macos"
+      ]
+    }
+  },
+  "state": {
+    "today": {
+      "type": "object",
+      "default": {}
+    },
+    "note": {
+      "type": "object",
+      "default": {},
+      "sync": true
+    },
+    "blocks": {
+      "type": "list",
+      "default": [],
+      "sync": true
+    },
+    "next": {
+      "type": "list",
+      "default": []
+    },
+    "asked": {
+      "type": "text",
+      "default": ""
+    }
+  },
+  "on_sync": "heard",
+  "sources": {
+    "today": {
+      "fetch": "https://api.notion.com/v1/data_sources/{$settings.source}/query",
+      "method": "POST",
+      "auth": "$settings.key",
+      "headers": {
+        "Notion-Version": "2025-09-03"
+      },
+      "body": {
+        "filter": {
+          "property": "$settings.date",
+          "date": {
+            "equals": "{$now | date:'iso'}"
+          }
+        },
+        "page_size": 1
+      },
+      "every": 600,
+      "on": "open",
+      "platforms": [
+        "macos"
+      ],
+      "on_change": {
+        "action": "load",
+        "watch": "{$now | date:'iso'} {$today.results.0.id} {$today.results.0.last_edited_time}"
+      }
+    },
+    "tick": {
+      "inbox": "tick",
+      "on_receive": "remote_tick",
+      "platforms": [
+        "macos"
+      ]
+    }
+  },
+  "actions": {
+    "check": {
+      "steps": [
+        {
+          "fetch": "https://api.notion.com/v1/users/me",
+          "auth": "$settings.key",
+          "headers": {
+            "Notion-Version": "2025-09-03"
+          }
+        }
+      ]
+    },
+    "load": {
+      "steps": [
+        {
+          "if": "$today.results.0.id",
+          "then": [
+            {
+              "fetch": "https://api.notion.com/v1/blocks/{$today.results.0.id}/children?page_size=60",
+              "auth": "$settings.key",
+              "headers": {
+                "Notion-Version": "2025-09-03"
+              },
+              "as": "kids"
+            },
+            {
+              "set": {
+                "next": []
+              }
+            },
+            {
+              "each": "$kids.results",
+              "do": [
+                {
+                  "push": {
+                    "next": {
+                      "id": "$item.id",
+                      "type": "$item.type",
+                      "text": "{$item | pick:$item.type | pick:'rich_text' | pluck:'plain_text' | join:''}",
+                      "checked": "$item.to_do.checked"
+                    }
+                  },
+                  "at": "end"
+                }
+              ]
+            },
+            {
+              "set": {
+                "note": {
+                  "id": "$today.results.0.id",
+                  "url": "$today.results.0.url",
+                  "day": "{$now | date:'iso'}",
+                  "day_at": "$now",
+                  "at": "$now"
+                },
+                "blocks": "$next",
+                "next": []
+              }
+            }
+          ],
+          "else": [
+            {
+              "set": {
+                "note": {
+                  "day": "{$now | date:'iso'}",
+                  "day_at": "$now",
+                  "at": "$now"
+                },
+                "blocks": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "refresh": {
+      "steps": [
+        {
+          "refresh": "today"
+        },
+        {
+          "if": "$today.results.0.id",
+          "then": [
+            {
+              "fetch": "https://api.notion.com/v1/blocks/{$today.results.0.id}/children?page_size=60",
+              "auth": "$settings.key",
+              "headers": {
+                "Notion-Version": "2025-09-03"
+              },
+              "as": "kids"
+            },
+            {
+              "set": {
+                "next": []
+              }
+            },
+            {
+              "each": "$kids.results",
+              "do": [
+                {
+                  "push": {
+                    "next": {
+                      "id": "$item.id",
+                      "type": "$item.type",
+                      "text": "{$item | pick:$item.type | pick:'rich_text' | pluck:'plain_text' | join:''}",
+                      "checked": "$item.to_do.checked"
+                    }
+                  },
+                  "at": "end"
+                }
+              ]
+            },
+            {
+              "set": {
+                "note": {
+                  "id": "$today.results.0.id",
+                  "url": "$today.results.0.url",
+                  "day": "{$now | date:'iso'}",
+                  "day_at": "$now",
+                  "at": "$now"
+                },
+                "blocks": "$next",
+                "next": []
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "tick": {
+      "args": {
+        "id": "text"
+      },
+      "steps": [
+        {
+          "fetch": "https://api.notion.com/v1/blocks/{$args.id}",
+          "method": "PATCH",
+          "auth": "$settings.key",
+          "headers": {
+            "Notion-Version": "2025-09-03"
+          },
+          "body": {
+            "to_do": {
+              "checked": "$args.value"
+            }
+          }
+        },
+        {
+          "fetch": "https://api.notion.com/v1/blocks/{$note.id}/children?page_size=60",
+          "auth": "$settings.key",
+          "headers": {
+            "Notion-Version": "2025-09-03"
+          },
+          "as": "kids"
+        },
+        {
+          "set": {
+            "next": []
+          }
+        },
+        {
+          "each": "$kids.results",
+          "do": [
+            {
+              "push": {
+                "next": {
+                  "id": "$item.id",
+                  "type": "$item.type",
+                  "text": "{$item | pick:$item.type | pick:'rich_text' | pluck:'plain_text' | join:''}",
+                  "checked": "$item.to_do.checked"
+                }
+              },
+              "at": "end"
+            }
+          ]
+        },
+        {
+          "set": {
+            "blocks": "$next",
+            "next": []
+          }
+        }
+      ]
+    },
+    "ask_tick": {
+      "args": {
+        "id": "text"
+      },
+      "steps": [
+        {
+          "set": {
+            "asked": "$args.id"
+          }
+        },
+        {
+          "send": {
+            "tick": {
+              "id": "$args.id",
+              "checked": "$args.value",
+              "day": "$note.day",
+              "at": "$now"
+            }
+          }
+        }
+      ]
+    },
+    "remote_tick": {
+      "steps": [
+        {
+          "if": "$args.event.at | times:-1 | add:$now | tone:{good:'<=300', else:'bad'} | map:{good:true, else:false}",
+          "then": [
+            {
+              "if": "$args.event.day | matches:$note.day | count",
+              "then": [
+                {
+                  "fetch": "https://api.notion.com/v1/blocks/{$args.event.id}",
+                  "method": "PATCH",
+                  "auth": "$settings.key",
+                  "headers": {
+                    "Notion-Version": "2025-09-03"
+                  },
+                  "body": {
+                    "to_do": {
+                      "checked": "$args.event.checked"
+                    }
+                  }
+                },
+                {
+                  "fetch": "https://api.notion.com/v1/blocks/{$note.id}/children?page_size=60",
+                  "auth": "$settings.key",
+                  "headers": {
+                    "Notion-Version": "2025-09-03"
+                  },
+                  "as": "kids"
+                },
+                {
+                  "set": {
+                    "next": []
+                  }
+                },
+                {
+                  "each": "$kids.results",
+                  "do": [
+                    {
+                      "push": {
+                        "next": {
+                          "id": "$item.id",
+                          "type": "$item.type",
+                          "text": "{$item | pick:$item.type | pick:'rich_text' | pluck:'plain_text' | join:''}",
+                          "checked": "$item.to_do.checked"
+                        }
+                      },
+                      "at": "end"
+                    }
+                  ]
+                },
+                {
+                  "set": {
+                    "blocks": "$next",
+                    "next": []
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "open_note": {
+      "steps": [
+        {
+          "open": "$note.url"
+        }
+      ]
+    },
+    "heard": {
+      "steps": [
+        {
+          "set": {
+            "asked": ""
+          }
+        }
+      ]
+    },
+    "forget": {
+      "steps": [
+        {
+          "set": {
+            "asked": ""
+          }
+        }
+      ]
+    }
+  },
+  "cards": [
+    {
+      "id": "main",
+      "style": {
+        "fill": "white",
+        "font": "serif"
+      },
+      "layout": {
+        "column": [
+          {
+            "row": [
+              {
+                "text": "{$note.day_at | date:'day' | default:'Today'}",
+                "size": "l",
+                "emphasis": "strong",
+                "grow": true
+              },
+              {
+                "button": "Open in Notion",
+                "icon": "arrow.up.right",
+                "icon_only": true,
+                "on": "open_note",
+                "style": "plain",
+                "when": "$note.url"
+              }
+            ],
+            "align": "center"
+          },
+          {
+            "list": "$blocks",
+            "limit": 40,
+            "empty": "Nothing on today's page yet.",
+            "item": {
+              "column": [
+                {
+                  "cell": "$item.text",
+                  "check": "$item.checked",
+                  "on_check": "tick",
+                  "args": {
+                    "id": "$item.id"
+                  },
+                  "when": "$item.type | map:{to_do:true, else:false}"
+                },
+                {
+                  "text": "{$item.type | map:{heading_1:'## ', heading_2:'### ', heading_3:'#### ', bulleted_list_item:'- ', numbered_list_item:'- ', quote:'> ', else:''}}{$item.text}",
+                  "markdown": true,
+                  "when": "$item.type | map:{paragraph:true, heading_1:true, heading_2:true, heading_3:true, bulleted_list_item:true, numbered_list_item:true, quote:true, callout:true, else:false}"
+                }
+              ]
+            },
+            "when": "$note.id"
+          },
+          {
+            "text": "No page for today in your daily notes yet.",
+            "emphasis": "subtle",
+            "when": "$note.id | default:'none' | map:{none:true, else:false}"
+          }
+        ],
+        "gap": "s"
+      },
+      "footer": {
+        "row": [
+          {
+            "text": "Read {$meta.today.updated | ago}",
+            "size": "s",
+            "emphasis": "subtle"
+          },
+          {
+            "spacer": true
+          },
+          {
+            "button": "Refresh",
+            "icon": "arrow.clockwise",
+            "icon_only": true,
+            "on": "refresh",
+            "style": "plain"
+          }
+        ],
+        "align": "center"
+      }
+    },
+    {
+      "id": "phone",
+      "style": {
+        "fill": "white",
+        "font": "serif"
+      },
+      "layout": {
+        "column": [
+          {
+            "row": [
+              {
+                "text": "{$note.day_at | date:'day' | default:'Today'}",
+                "size": "l",
+                "emphasis": "strong",
+                "grow": true
+              },
+              {
+                "button": "Open in Notion",
+                "icon": "arrow.up.right",
+                "icon_only": true,
+                "on": "open_note",
+                "style": "plain",
+                "when": "$note.url"
+              }
+            ],
+            "align": "center"
+          },
+          {
+            "text": "This is an earlier day's page: your Mac hasn't read today's yet.",
+            "size": "s",
+            "emphasis": "subtle",
+            "when": "$now | date:'iso' | matches:$note.day | count | map:{0:true, else:false}"
+          },
+          {
+            "list": "$blocks",
+            "limit": 40,
+            "empty": "Nothing on today's page yet.",
+            "item": {
+              "column": [
+                {
+                  "cell": "$item.text",
+                  "check": "$item.checked",
+                  "on_check": "ask_tick",
+                  "args": {
+                    "id": "$item.id"
+                  },
+                  "when": "$item.type | map:{to_do:true, else:false}"
+                },
+                {
+                  "text": "{$item.type | map:{heading_1:'## ', heading_2:'### ', heading_3:'#### ', bulleted_list_item:'- ', numbered_list_item:'- ', quote:'> ', else:''}}{$item.text}",
+                  "markdown": true,
+                  "when": "$item.type | map:{paragraph:true, heading_1:true, heading_2:true, heading_3:true, bulleted_list_item:true, numbered_list_item:true, quote:true, callout:true, else:false}"
+                }
+              ]
+            },
+            "when": "$note.id"
+          },
+          {
+            "text": "No page for today in your daily notes yet.",
+            "emphasis": "subtle",
+            "when": "$note.id | default:'none' | map:{none:true, else:false}"
+          },
+          {
+            "row": [
+              {
+                "badge": "Waiting for your Mac",
+                "busy": true,
+                "tone": "accent"
+              },
+              {
+                "spacer": true
+              },
+              {
+                "button": "Stop Waiting",
+                "on": "forget",
+                "style": "plain"
+              }
+            ],
+            "align": "center",
+            "when": "$asked"
+          },
+          {
+            "text": "From your Mac · {$note.at | ago}",
+            "size": "xs",
+            "emphasis": "subtle",
+            "when": "$note.at"
+          },
+          {
+            "text": "Your Mac reads Notion: add this card there too, with Sync to My Devices on both.",
+            "size": "xs",
+            "emphasis": "subtle",
+            "when": "$note.at | default:'none' | map:{none:true, else:false}"
+          }
+        ],
+        "gap": "s"
+      }
+    }
+  ],
+  "views": {
+    "menubar": {
+      "icon": "note.text",
+      "card": "main",
+      "in_menu": "card",
+      "label": "{$blocks | where:'type':'to_do' | where:{checked:false} | count} to do"
+    },
+    "floating": {
+      "card": "main",
+      "width": "default"
+    },
+    "phone": {
+      "card": "phone"
+    }
+  }
+}
